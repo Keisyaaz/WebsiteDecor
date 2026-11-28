@@ -11,14 +11,27 @@ use App\Models\Product;
 
 class CartController extends Controller
 {
+    /**
+     * Cari item keranjang yang benar-benar milik user yang sedang login.
+     */
+    private function findOwnedCartItem(Request $request, $id)
+    {
+        $user = $request->user();
+        $customer = Customer::firstOrCreate(['user_id' => $user->id]);
+
+        return CartItem::with('product')
+            ->whereHas('cart', fn ($query) => $query->where('customer_id', $customer->id))
+            ->find($id);
+    }
+
     // 1. LIHAT ISI KERANJANG
     public function index(Request $request)
     {
         $user = $request->user();
         $customer = Customer::firstOrCreate(['user_id' => $user->id]);
 
-        // Ambil keranjang beserta item, detail produk, dan gambarnya
-        $cart = Cart::with(['cartItems.product.images'])
+        // Ambil keranjang beserta item, detail produk, toko, dan gambarnya
+        $cart = Cart::with(['cartItems.product.images', 'cartItems.product.seller'])
                     ->where('customer_id', $customer->id)
                     ->first();
 
@@ -26,6 +39,25 @@ class CartController extends Controller
         if (!$cart || $cart->cartItems->isEmpty()) {
             return $this->successResponse([], 'Keranjang belanja masih kosong.');
         }
+
+        // Kelompokkan item per toko agar aplikasi tahu asal produknya
+        $cart->setAttribute('stores', $cart->cartItems
+            ->groupBy(fn ($item) => $item->product->seller_id ?? 0)
+            ->map(function ($items, $sellerId) {
+                $seller = $items->first()->product->seller;
+                $selectedItems = $items->filter(fn ($item) => (bool) $item->is_selected);
+
+                return [
+                    'seller_id' => $sellerId,
+                    'store_name' => $seller->store_name ?? 'Toko Dekor',
+                    'store_image' => $seller->store_image ?? null,
+                    'items' => $items->values(),
+                    'selected_subtotal' => $selectedItems->sum(
+                        fn ($item) => $item->product->price * $item->quantity
+                    ),
+                ];
+            })
+            ->values());
 
         return $this->successResponse($cart, 'Data keranjang berhasil diambil.');
     }
@@ -94,7 +126,7 @@ class CartController extends Controller
     {
         $request->validate(['quantity' => 'required|integer|min:1']);
         
-        $cartItem = CartItem::with('product')->find($id);
+        $cartItem = $this->findOwnedCartItem($request, $id);
         if (!$cartItem) return $this->errorResponse('Barang tidak ditemukan.', 404);
 
         $stock = (int) ($cartItem->product->stock ?? 0);
@@ -107,9 +139,9 @@ class CartController extends Controller
     }
 
     // 4. HAPUS BARANG DARI KERANJANG
-    public function removeCartItem($id)
+    public function removeCartItem(Request $request, $id)
     {
-        $cartItem = CartItem::find($id);
+        $cartItem = $this->findOwnedCartItem($request, $id);
 
         if (!$cartItem) {
             return $this->errorResponse('Barang tidak ditemukan di keranjang.', 404);
@@ -127,14 +159,44 @@ class CartController extends Controller
             'is_selected' => 'required|boolean'
         ]);
 
-        $cartItem = CartItem::with('product')->find($request->cart_item_id);
+        $cartItem = $this->findOwnedCartItem($request, $request->cart_item_id);
+
+        if (!$cartItem) {
+            return $this->errorResponse('Barang tidak ditemukan di keranjang.', 404);
+        }
 
         if ($request->is_selected && (int) ($cartItem->product->stock ?? 0) <= 0) {
             return $this->errorResponse('Produk sedang habis dan tidak dapat dipilih.', 400);
         }
 
-        $cartItem->update(['is_selected' => $request->is_selected]);
+        $cartItem->update(['is_selected' => (bool) $request->is_selected]);
 
         return $this->successResponse($cartItem, 'Status seleksi diperbarui.');
+    }
+
+    // 6. PILIH / BATAL PILIH SEMUA
+    public function toggleAllSelection(Request $request)
+    {
+        $request->validate(['is_selected' => 'required|boolean']);
+
+        $user = $request->user();
+        $customer = Customer::firstOrCreate(['user_id' => $user->id]);
+        $cart = Cart::with('cartItems.product')->where('customer_id', $customer->id)->first();
+
+        if (!$cart) {
+            return $this->errorResponse('Keranjang belanja masih kosong.', 404);
+        }
+
+        if ($request->boolean('is_selected')) {
+            foreach ($cart->cartItems as $item) {
+                if ((int) ($item->product->stock ?? 0) > 0) {
+                    $item->update(['is_selected' => true]);
+                }
+            }
+        } else {
+            $cart->cartItems()->update(['is_selected' => false]);
+        }
+
+        return $this->successResponse($cart->fresh('cartItems.product.images'), 'Status seleksi semua barang diperbarui.');
     }
 }

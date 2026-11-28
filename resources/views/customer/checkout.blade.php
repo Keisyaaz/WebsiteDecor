@@ -164,9 +164,26 @@
                         <h3 class="text-xl font-bold mb-8">Order Summary</h3>
                         
                         <div class="space-y-6 mb-8 border-b border-gray-200 pb-8">
-                            @if($cart && $cart->cartItems)
-                                @foreach($cart->cartItems as $item)
-                                    @if($item->is_selected)
+                            @php
+                                $selectedGroups = $cart
+                                    ? $cart->cartItems->filter(fn($item) => (bool) $item->is_selected)
+                                        ->groupBy(fn($item) => $item->product->seller_id ?? 0)
+                                    : collect();
+                            @endphp
+
+                            @foreach($selectedGroups as $sellerId => $items)
+                                <div class="space-y-4">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="flex items-center gap-2">
+                                            <i class="fa-solid fa-store text-primary text-[10px]"></i>
+                                            <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+                                                {{ optional($items->first()->product->seller)->store_name ?? 'Toko Dekor' }}
+                                            </span>
+                                        </div>
+                                        <span class="text-[10px] font-bold text-gray-400">{{ $items->count() }} item</span>
+                                    </div>
+
+                                    @foreach($items as $item)
                                     <div class="flex space-x-4">
                                         <img src="{{ $item->product->images->first()->img_url ?? 'https://via.placeholder.com/200' }}" class="w-16 h-16 rounded-lg object-cover bg-white border border-gray-100">
                                         <div class="flex-1">
@@ -181,9 +198,9 @@
                                             <input type="hidden" class="seller-id" value="{{ $item->product->seller_id }}">
                                         </div>
                                     </div>
-                                    @endif
-                                @endforeach
-                            @endif
+                                    @endforeach
+                                </div>
+                            @endforeach
                         </div>
 
                         <!-- Voucher Section -->
@@ -542,31 +559,40 @@
         }
 
         function applyDiscount(data, code) {
+            // Diskon hanya dihitung dari subtotal item milik seller penerbit voucher
+            const sellerSubtotal = Number(data.seller_subtotal ?? 0);
             const subtotal = {{ $subtotal }};
             const shipping = {{ $shipping }};
             const taxes = {{ $taxes }};
             let discount = 0;
 
-            if (data.discount_type === 'percentage') {
-                discount = subtotal * (data.discount_value / 100);
-                if (data.max_discount && discount > data.max_discount) {
-                    discount = data.max_discount;
-                }
-            } else {
-                discount = data.discount_value;
-            }
-
-            if (subtotal < data.min_purchase) {
-                alert("Minimal belanja Rp " + new Intl.NumberFormat('id-ID').format(data.min_purchase) + " tidak terpenuhi.");
+            if (sellerSubtotal <= 0) {
+                alert("Tidak ada item dari toko ini di keranjang Anda.");
                 return;
             }
+
+            if (sellerSubtotal < data.min_purchase) {
+                alert("Minimal belanja Rp " + new Intl.NumberFormat('id-ID').format(data.min_purchase) + " tidak terpenuhi untuk toko ini.");
+                return;
+            }
+
+            if (data.discount_type === 'percentage') {
+                discount = sellerSubtotal * (data.discount_value / 100);
+                if (data.max_discount && discount > data.max_discount) {
+                    discount = Number(data.max_discount);
+                }
+            } else {
+                discount = Number(data.discount_value);
+            }
+
+            discount = Math.min(discount, sellerSubtotal);
 
             // UI Update
             document.getElementById('discount-row').classList.remove('hidden');
             document.getElementById('discount-amount').textContent = "- Rp " + new Intl.NumberFormat('id-ID').format(discount);
             document.getElementById('voucher-id-input').value = data.voucher_id;
             
-            const newTotal = subtotal + shipping + taxes - discount;
+            const newTotal = Math.max(0, subtotal + shipping + taxes - discount);
             document.getElementById('final-total').textContent = "Rp " + new Intl.NumberFormat('id-ID').format(newTotal);
 
             document.getElementById('applied-voucher').classList.remove('hidden');

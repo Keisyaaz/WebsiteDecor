@@ -127,6 +127,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/payment/{id}', [CustomerController::class, 'payment'])->name('payment');
         Route::post('/payment/{id}/confirm', [CustomerController::class, 'confirmPayment'])->name('payment.confirm');
         Route::patch('/cart/toggle/{id}', [CustomerController::class, 'toggleCartItem'])->name('cart.toggle');
+        Route::patch('/cart/toggle-all', [CustomerController::class, 'toggleAllCartItems'])->name('cart.toggle-all');
         Route::get('/order/success/{id}', [OrderController::class, 'success'])->name('success');
         // Rute untuk Update Alamat (yang tadi kita buat di modal)
         Route::post('/address', [CustomerController::class, 'storeAddress'])->name('store-address');

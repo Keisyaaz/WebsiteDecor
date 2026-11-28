@@ -46,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/cart/update/{id}', [CartController::class, 'updateCartItem']);
     Route::delete('/cart/remove/{id}', [CartController::class, 'removeCartItem']);
     Route::post('/cart/toggle-select', [CartController::class, 'toggleSelection']);
+    Route::post('/cart/toggle-all', [CartController::class, 'toggleAllSelection']);
 
     // Orders
     Route::get('/orders', [OrderController::class, 'index']);

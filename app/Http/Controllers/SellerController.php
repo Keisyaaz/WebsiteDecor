@@ -756,12 +756,51 @@ class SellerController extends Controller
 
     public function updateOrderStatus(Request $request, $id)
     {
-        $order = Order::findOrFail($id);
+        $request->validate([
+            'status' => 'required|in:pending,waiting_verification,paid,processing,shipped,completed,cancelled',
+        ]);
+
+        // Pastikan pesanan ini memang berisi produk milik seller yang login
+        $order = $this->findSellerOrder($id);
+
         $order->update([
             'status' => $request->status
         ]);
 
         return back()->with('success', 'Status pesanan #' . $id . ' berhasil diperbarui!');
+    }
+
+    /**
+     * Ambil seller milik user login.
+     */
+    private function currentSeller()
+    {
+        return Seller::where('user_id', Auth::id())->firstOrFail();
+    }
+
+    /**
+     * Query pesanan yang hanya berisi produk milik seller tertentu.
+     */
+    private function sellerOrdersQuery($sellerId)
+    {
+        return Order::whereHas('orderItems.product', function ($query) use ($sellerId) {
+            $query->where('seller_id', $sellerId);
+        });
+    }
+
+    /**
+     * Pastikan pesanan milik seller yang login (mencegah akses lintas seller).
+     */
+    private function findSellerOrder($id)
+    {
+        return $this->sellerOrdersQuery($this->currentSeller()->id)->findOrFail($id);
+    }
+
+    private function findSellerReturn($id)
+    {
+        return \App\Models\ProductReturn::whereHas('order.orderItems.product', function ($query) {
+            $query->where('seller_id', $this->currentSeller()->id);
+        })->findOrFail($id);
     }
 
     public function validatePayment(Request $request, $id)
@@ -770,7 +809,7 @@ class SellerController extends Controller
             'action' => 'required|in:approve,reject',
         ]);
 
-        $order = Order::findOrFail($id);
+        $order = $this->findSellerOrder($id);
 
         if ($request->action === 'approve') {
             $order->update(['status' => 'paid']);
@@ -784,20 +823,20 @@ class SellerController extends Controller
     // READ: Detail Pesanan (show.blade.php)
     public function showOrder($id)
     {
-        $order = Order::with(['customer.user', 'orderItems.product.images', 'productReturn'])->findOrFail($id);
+        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product.images', 'productReturn']);
         return view('seller.orders.show', compact('order'));
     }
 
     // CETAK: Invoice (invoice.blade.php)
     public function printInvoice($id)
     {
-        $order = Order::with(['customer.user', 'orderItems.product.seller'])->findOrFail($id);
+        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product.seller']);
         return view('seller.orders.invoice', compact('order'));
     }
 
     public function downloadPdfInvoice($id)
     {
-        $order = Order::with(['customer.user', 'orderItems.product'])->findOrFail($id);
+        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product']);
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order'));
         return $pdf->download('invoice-' . $order->id . '.pdf');
     }
@@ -805,7 +844,7 @@ class SellerController extends Controller
     // CETAK: Label Pengiriman (label.blade.php)
     public function printLabel($id)
     {
-        $order = Order::with(['customer.user', 'orderItems.product.seller'])->findOrFail($id);
+        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product.seller']);
         return view('seller.orders.label', compact('order'));
     }
 
@@ -864,16 +903,15 @@ class SellerController extends Controller
 
     public function complaintDetail($id)
     {
-        $seller = Seller::where('user_id', Auth::id())->first();
-        $return = \App\Models\ProductReturn::with(['order.customer.user', 'order.orderItems.product.images'])
-            ->findOrFail($id);
+        $return = $this->findSellerReturn($id)
+            ->load(['order.customer.user', 'order.orderItems.product.images']);
 
         return view('seller.complaint.detail', compact('return'));
     }
 
     public function approveReturn($id)
     {
-        $return = \App\Models\ProductReturn::with('order.orderItems')->findOrFail($id);
+        $return = $this->findSellerReturn($id)->load('order.orderItems.product');
         
         DB::transaction(function () use ($return) {
             $return->update(['status' => 'approved']);
@@ -920,7 +958,7 @@ class SellerController extends Controller
 
     public function rejectReturn($id)
     {
-        $return = \App\Models\ProductReturn::findOrFail($id);
+        $return = $this->findSellerReturn($id);
         $return->update(['status' => 'rejected']);
 
         return redirect()->route('seller.complaint.index')->with('success', 'Return request has been rejected.');

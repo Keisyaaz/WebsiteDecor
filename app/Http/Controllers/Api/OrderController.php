@@ -124,7 +124,12 @@ class OrderController extends Controller
             $orderItemsData = [];
 
             foreach ($selectedItems as $item) {
-                $product = Product::find($item->product_id);
+                // Kunci baris produk agar stok tidak minus saat dua checkout bersamaan
+                $product = Product::lockForUpdate()->find($item->product_id);
+
+                if (!$product) {
+                    throw new \Exception('Produk pada keranjang sudah tidak tersedia.');
+                }
 
                 // Cek stok
                 if ($product->stock < $item->quantity) {
@@ -144,32 +149,45 @@ class OrderController extends Controller
                 $product->decrement('stock', $item->quantity);
             }
 
-            // Voucher logic
+            // Voucher logic — diskon dihitung hanya dari item milik seller penerbit voucher
             $discount = 0;
-            $voucherId = $request->voucher_id;
-            if ($voucherId) {
-                $voucher = Voucher::find($voucherId);
-                if ($voucher && $subtotal >= $voucher->min_purchase) {
-                    $claim = VoucherClaim::where('user_id', $user->id)
-                        ->where('voucher_id', $voucher->id)
-                        ->where('is_used', false)
-                        ->first();
-                    
-                    if ($claim) {
-                        if ($voucher->discount_type === 'percentage') {
-                            $discount = $subtotal * ($voucher->discount_value / 100);
-                            if ($voucher->max_discount && $discount > $voucher->max_discount) {
-                                $discount = $voucher->max_discount;
-                            }
-                        } else {
-                            $discount = $voucher->discount_value;
+            $voucherId = null;
+            if ($request->filled('voucher_id')) {
+                $voucher = Voucher::find($request->voucher_id);
+
+                if ($voucher) {
+                    $voucherSellerSubtotal = 0;
+                    foreach ($selectedItems as $item) {
+                        $product = Product::find($item->product_id);
+                        if ($product && (int) $product->seller_id === (int) $voucher->seller_id) {
+                            $voucherSellerSubtotal += $product->price * $item->quantity;
                         }
-                        $claim->update(['is_used' => true, 'used_at' => now()]);
-                    } else {
-                        $voucherId = null; // Claim tidak valid/sudah digunakan
                     }
-                } else {
-                    $voucherId = null; // Tidak memenuhi syarat
+
+                    $isActive = (!$voucher->start_date || $voucher->start_date <= now())
+                        && (!$voucher->end_date || $voucher->end_date >= now());
+
+                    if ($isActive && $voucherSellerSubtotal > 0 && $voucherSellerSubtotal >= $voucher->min_purchase) {
+                        $claim = VoucherClaim::where('user_id', $user->id)
+                            ->where('voucher_id', $voucher->id)
+                            ->where('is_used', false)
+                            ->first();
+
+                        if ($claim) {
+                            if ($voucher->discount_type === 'percentage') {
+                                $discount = $voucherSellerSubtotal * ($voucher->discount_value / 100);
+                                if ($voucher->max_discount && $discount > $voucher->max_discount) {
+                                    $discount = $voucher->max_discount;
+                                }
+                            } else {
+                                $discount = $voucher->discount_value;
+                            }
+
+                            $discount = min($discount, $voucherSellerSubtotal);
+                            $voucherId = $voucher->id;
+                            $claim->update(['is_used' => true, 'used_at' => now()]);
+                        }
+                    }
                 }
             }
 

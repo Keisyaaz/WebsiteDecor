@@ -182,7 +182,7 @@ class CustomerController extends Controller
     {
         $customer = Customer::where('user_id', Auth::id())->first();
 
-        $cart = Cart::with(['cartItems.product.images', 'cartItems.product.category'])
+        $cart = Cart::with(['cartItems.product.images', 'cartItems.product.category', 'cartItems.product.seller'])
             ->where('customer_id', $customer->id)
             ->first();
 
@@ -240,23 +240,78 @@ class CustomerController extends Controller
         return redirect()->route('customer.cart')->with('success', 'Item ditambahkan ke keranjang!');
     }
 
+    /**
+     * Ambil item keranjang milik customer yang sedang login.
+     * Mencegah customer lain mengubah item lewat ID.
+     */
+    private function findOwnedCartItem($id): CartItem
+    {
+        $customer = Customer::where('user_id', Auth::id())->firstOrFail();
+
+        return CartItem::with('product')
+            ->whereHas('cart', function ($query) use ($customer) {
+                $query->where('customer_id', $customer->id);
+            })
+            ->findOrFail($id);
+    }
+
     public function toggleCartItem(Request $request, $id)
     {
-        $cartItem = \App\Models\CartItem::with('product')->findOrFail($id);
+        $cartItem = $this->findOwnedCartItem($id);
         $selecting = filter_var($request->is_selected, FILTER_VALIDATE_BOOLEAN);
 
         if ($selecting && (int) ($cartItem->product->stock ?? 0) <= 0) {
             return back()->with('error', "Produk \"{$cartItem->product->name}\" sedang habis dan tidak dapat dipilih.");
         }
 
-        $cartItem->is_selected = $request->is_selected;
+        $cartItem->is_selected = $selecting;
         $cartItem->save();
+        return back();
+    }
+
+    public function toggleAllCartItems(Request $request)
+    {
+        $request->validate([
+            'is_selected' => 'required',
+            'seller_id' => 'nullable|integer',
+        ]);
+
+        $customer = Customer::where('user_id', Auth::id())->first();
+
+        if (!$customer) {
+            return back();
+        }
+
+        $cart = Cart::where('customer_id', $customer->id)->first();
+
+        if (!$cart) {
+            return back();
+        }
+
+        $select = filter_var($request->input('is_selected'), FILTER_VALIDATE_BOOLEAN);
+
+        // Kalau seller_id dikirim, "pilih semua" hanya berlaku untuk toko tersebut.
+        $itemsQuery = $cart->cartItems()
+            ->when($request->filled('seller_id'), function ($query) use ($request) {
+                $query->whereHas('product', fn ($q) => $q->where('seller_id', $request->input('seller_id')));
+            });
+
+        if ($select) {
+            foreach ($itemsQuery->with('product')->get() as $item) {
+                if ((int) ($item->product->stock ?? 0) > 0) {
+                    $item->update(['is_selected' => true]);
+                }
+            }
+        } else {
+            $itemsQuery->update(['is_selected' => false]);
+        }
+
         return back();
     }
 
     public function incrementCart($id)
     {
-        $item = CartItem::with('product')->findOrFail($id);
+        $item = $this->findOwnedCartItem($id);
         $stock = (int) ($item->product->stock ?? 0);
 
         if ($item->quantity + 1 > $stock) {
@@ -269,7 +324,7 @@ class CustomerController extends Controller
 
     public function decrementCart($id)
     {
-        $item = CartItem::findOrFail($id);
+        $item = $this->findOwnedCartItem($id);
         if ($item->quantity > 1) {
             $item->decrement('quantity');
         } else {
@@ -280,7 +335,7 @@ class CustomerController extends Controller
 
     public function removeItem($id)
     {
-        CartItem::findOrFail($id)->delete();
+        $this->findOwnedCartItem($id)->delete();
         return back()->with('success', 'Item berhasil dihapus');
     }
 
@@ -379,34 +434,46 @@ class CustomerController extends Controller
             $shipping = 150000;
             $tax = $subtotal * 0.11;
 
-            // Voucher logic
+            // Voucher logic — diskon hanya dihitung dari item milik seller penerbit voucher
             $discount = 0;
             $voucherId = null;
             if ($request->filled('voucher_id')) {
                 $voucher = Voucher::find($request->voucher_id);
-                if ($voucher && $subtotal >= $voucher->min_purchase) {
-                    $claim = VoucherClaim::where('user_id', Auth::id())
-                        ->where('voucher_id', $voucher->id)
-                        ->where('is_used', false)
-                        ->first();
 
-                    if ($claim) {
-                        if ($voucher->discount_type === 'percentage') {
-                            $discount = $subtotal * ($voucher->discount_value / 100);
-                            if ($voucher->max_discount && $discount > $voucher->max_discount) {
-                                $discount = $voucher->max_discount;
+                if ($voucher) {
+                    $voucherSellerSubtotal = $selectedItems
+                        ->filter(fn ($item) => (int) $item->product->seller_id === (int) $voucher->seller_id)
+                        ->sum(fn ($item) => $item->quantity * $item->product->price);
+
+                    $isActive = (!$voucher->start_date || $voucher->start_date <= now())
+                        && (!$voucher->end_date || $voucher->end_date >= now());
+
+                    if ($isActive && $voucherSellerSubtotal > 0 && $voucherSellerSubtotal >= $voucher->min_purchase) {
+                        $claim = VoucherClaim::where('user_id', Auth::id())
+                            ->where('voucher_id', $voucher->id)
+                            ->where('is_used', false)
+                            ->first();
+
+                        if ($claim) {
+                            if ($voucher->discount_type === 'percentage') {
+                                $discount = $voucherSellerSubtotal * ($voucher->discount_value / 100);
+                                if ($voucher->max_discount && $discount > $voucher->max_discount) {
+                                    $discount = $voucher->max_discount;
+                                }
+                            } else {
+                                $discount = $voucher->discount_value;
                             }
-                        } else {
-                            $discount = $voucher->discount_value;
-                        }
 
-                        $voucherId = $voucher->id;
-                        $claim->update(['is_used' => true, 'used_at' => now()]);
+                            // Diskon tidak boleh melebihi subtotal seller terkait
+                            $discount = min($discount, $voucherSellerSubtotal);
+                            $voucherId = $voucher->id;
+                            $claim->update(['is_used' => true, 'used_at' => now()]);
+                        }
                     }
                 }
             }
 
-            $totalPrice = $subtotal + $shipping + $tax - $discount;
+            $totalPrice = max(0, $subtotal + $shipping + $tax - $discount);
 
             $order = Order::create([
                 'customer_id' => $customer->id,
@@ -727,7 +794,9 @@ class CustomerController extends Controller
             'bank_account_number' => 'required_if:return_type,refund|nullable|string|max:50',
         ]);
 
-        $order = Order::findOrFail($order_id);
+        $customer = Customer::where('user_id', Auth::id())->firstOrFail();
+
+        $order = Order::where('customer_id', $customer->id)->findOrFail($order_id);
 
         try {
             DB::beginTransaction();
@@ -1382,30 +1451,45 @@ class CustomerController extends Controller
 
     public function claimVoucher($id)
     {
-        $voucher = Voucher::findOrFail($id);
         $user = Auth::user();
 
-        // 1. Cek apakah sudah pernah claim
-        $alreadyClaimed = VoucherClaim::where('user_id', $user->id)
-            ->where('voucher_id', $voucher->id)
-            ->exists();
+        try {
+            DB::transaction(function () use ($id, $user) {
+                // Kunci baris voucher agar dua request bersamaan tidak melampaui kuota
+                $voucher = Voucher::lockForUpdate()->findOrFail($id);
 
-        if ($alreadyClaimed) {
-            return back()->with('error', 'Voucher sudah Anda claim sebelumnya.');
+                $isActive = (!$voucher->start_date || $voucher->start_date <= now())
+                    && (!$voucher->end_date || $voucher->end_date >= now());
+
+                if (!$isActive) {
+                    throw new \RuntimeException('Voucher belum aktif atau sudah kadaluarsa.');
+                }
+
+                // 1. Cek apakah sudah pernah claim
+                $alreadyClaimed = VoucherClaim::where('user_id', $user->id)
+                    ->where('voucher_id', $voucher->id)
+                    ->exists();
+
+                if ($alreadyClaimed) {
+                    throw new \RuntimeException('Voucher sudah Anda claim sebelumnya.');
+                }
+
+                // 2. Cek kuota (dihitung ulang di dalam transaksi)
+                $claimedCount = VoucherClaim::where('voucher_id', $voucher->id)->count();
+                if ($voucher->quota !== null && $claimedCount >= $voucher->quota) {
+                    throw new \RuntimeException('Maaf, kuota voucher ini sudah habis.');
+                }
+
+                // 3. Simpan claim
+                VoucherClaim::create([
+                    'user_id' => $user->id,
+                    'voucher_id' => $voucher->id,
+                    'is_used' => false
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        // 2. Cek kuota
-        $usedCount = VoucherClaim::where('voucher_id', $voucher->id)->count();
-        if ($usedCount >= $voucher->quota) {
-            return back()->with('error', 'Maaf, kuota voucher ini sudah habis.');
-        }
-
-        // 3. Simpan claim
-        VoucherClaim::create([
-            'user_id' => $user->id,
-            'voucher_id' => $voucher->id,
-            'is_used' => false
-        ]);
 
         return back()->with('success', 'Voucher berhasil diclaim! Gunakan saat checkout.');
     }
@@ -1437,10 +1521,24 @@ class CustomerController extends Controller
             return response()->json(['success' => false, 'message' => 'Anda belum mengclaim voucher ini atau voucher sudah digunakan.']);
         }
 
+        // Hitung subtotal item keranjang milik seller penerbit voucher saja
+        $customer = Customer::where('user_id', $user->id)->first();
+        $sellerSubtotal = 0;
+        if ($customer) {
+            $sellerSubtotal = CartItem::whereHas('cart', fn ($query) => $query->where('customer_id', $customer->id))
+                ->where('is_selected', true)
+                ->whereHas('product', fn ($query) => $query->where('seller_id', $voucher->seller_id))
+                ->with('product')
+                ->get()
+                ->sum(fn ($item) => $item->quantity * $item->product->price);
+        }
+
         // Return data voucher untuk dihitung di frontend/backend checkout
         return response()->json([
             'success' => true,
             'voucher_id' => $voucher->id,
+            'seller_id' => $voucher->seller_id,
+            'seller_subtotal' => $sellerSubtotal,
             'discount_type' => $voucher->discount_type,
             'discount_value' => $voucher->discount_value,
             'min_purchase' => $voucher->min_purchase,
