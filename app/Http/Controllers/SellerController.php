@@ -89,10 +89,14 @@ class SellerController extends Controller
         $availableYears = array_unique(array_merge($dbYears, $defaultYears));
         rsort($availableYears); // Urutkan dari yang terbaru
 
-        // 6. Pesanan Terbaru
+        // 6. Pesanan Terbaru (hanya item milik seller ini)
         $recentOrders = Order::whereHas('orderItems.product', function ($q) use ($seller) {
             $q->where('seller_id', $seller->id);
-        })->with(['customer.user'])
+        })->with([
+            'customer.user',
+            'orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $seller->id)),
+            'orderItems.product.images',
+        ])
             ->latest()
             ->take(5)
             ->get();
@@ -730,7 +734,11 @@ class SellerController extends Controller
 
         $query = Order::whereHas('orderItems.product', function ($q) use ($seller) {
             $q->where('seller_id', $seller->id);
-        })->with(['customer.user', 'orderItems.product.images'])->latest();
+        })->with([
+            'customer.user',
+            'orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $seller->id)),
+            'orderItems.product.images',
+        ])->latest();
 
         if ($request->has('status') && $request->status != 'all') {
             $query->where('status', $request->status);
@@ -803,6 +811,31 @@ class SellerController extends Controller
         })->findOrFail($id);
     }
 
+    /**
+     * Muat pesanan dengan hanya item milik seller yang login.
+     */
+    private function loadSellerOrder(Order $order, array $relations = []): Order
+    {
+        $sellerId = $this->currentSeller()->id;
+
+        return $order->load(array_merge([
+            'orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $sellerId)),
+            'orderItems.product.images',
+        ], $relations));
+    }
+
+    /**
+     * Apakah pesanan lama ini juga berisi produk dari seller lain?
+     */
+    private function orderHasOtherSellers(Order $order): bool
+    {
+        $sellerId = $this->currentSeller()->id;
+
+        return $order->orderItems()
+            ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $sellerId))
+            ->exists();
+    }
+
     public function validatePayment(Request $request, $id)
     {
         $request->validate([
@@ -823,28 +856,41 @@ class SellerController extends Controller
     // READ: Detail Pesanan (show.blade.php)
     public function showOrder($id)
     {
-        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product.images', 'productReturn']);
-        return view('seller.orders.show', compact('order'));
+        $order = $this->loadSellerOrder($this->findSellerOrder($id), ['customer.user', 'productReturn']);
+        $isMultiSellerOrder = $this->orderHasOtherSellers($order);
+
+        return view('seller.orders.show', compact('order', 'isMultiSellerOrder'));
     }
 
     // CETAK: Invoice (invoice.blade.php)
     public function printInvoice($id)
     {
-        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product.seller']);
-        return view('seller.orders.invoice', compact('order'));
+        $order = $this->loadSellerOrder($this->findSellerOrder($id), [
+            'customer.user',
+            'orderItems.product.seller',
+        ]);
+        $isMultiSellerOrder = $this->orderHasOtherSellers($order);
+
+        return view('seller.orders.invoice', compact('order', 'isMultiSellerOrder'));
     }
 
     public function downloadPdfInvoice($id)
     {
-        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product']);
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order'));
+        $order = $this->loadSellerOrder($this->findSellerOrder($id), ['customer.user']);
+        $isMultiSellerOrder = $this->orderHasOtherSellers($order);
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order', 'isMultiSellerOrder'));
         return $pdf->download('invoice-' . $order->id . '.pdf');
     }
 
     // CETAK: Label Pengiriman (label.blade.php)
     public function printLabel($id)
     {
-        $order = $this->findSellerOrder($id)->load(['customer.user', 'orderItems.product.seller']);
+        $order = $this->loadSellerOrder($this->findSellerOrder($id), [
+            'customer.user',
+            'orderItems.product.seller',
+        ]);
+
         return view('seller.orders.label', compact('order'));
     }
 
@@ -903,8 +949,14 @@ class SellerController extends Controller
 
     public function complaintDetail($id)
     {
+        $sellerId = $this->currentSeller()->id;
+
         $return = $this->findSellerReturn($id)
-            ->load(['order.customer.user', 'order.orderItems.product.images']);
+            ->load([
+                'order.customer.user',
+                'order.orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $sellerId)),
+                'order.orderItems.product.images',
+            ]);
 
         return view('seller.complaint.detail', compact('return'));
     }
@@ -912,20 +964,29 @@ class SellerController extends Controller
     public function approveReturn($id)
     {
         $return = $this->findSellerReturn($id)->load('order.orderItems.product');
+        $sellerId = $this->currentSeller()->id;
         
-        DB::transaction(function () use ($return) {
+        DB::transaction(function () use ($return, $sellerId) {
             $return->update(['status' => 'approved']);
             
             $originalOrder = $return->order;
             $originalOrder->update(['status' => 'return approved']);
 
             if ($return->return_type === 'exchange') {
+                // Hanya item milik seller ini (pesanan lama bisa berisi beberapa toko).
+                $sellerItems = $originalOrder->orderItems
+                    ->filter(fn ($item) => (int) ($item->product->seller_id ?? 0) === (int) $sellerId);
+                $isMultiSeller = $sellerItems->count() !== $originalOrder->orderItems->count();
+                $newTotal = $isMultiSeller
+                    ? $sellerItems->sum(fn ($item) => (float) $item->price * (int) $item->quantity)
+                    : $originalOrder->total_price;
+
                 // Create new order
                 $newOrder = Order::create([
                     'customer_id' => $originalOrder->customer_id,
-                    'total_price' => $originalOrder->total_price,
-                    'voucher_id' => $originalOrder->voucher_id,
-                    'discount_amount' => $originalOrder->discount_amount,
+                    'total_price' => $newTotal,
+                    'voucher_id' => $isMultiSeller ? null : $originalOrder->voucher_id,
+                    'discount_amount' => $isMultiSeller ? 0 : $originalOrder->discount_amount,
                     'shipping_courier' => $originalOrder->shipping_courier,
                     'shipping_recipient' => $originalOrder->shipping_recipient,
                     'shipping_phone' => $originalOrder->shipping_phone,
@@ -939,7 +1000,7 @@ class SellerController extends Controller
                     'return_code' => 'RET-' . $originalOrder->id,
                 ]);
 
-                foreach ($originalOrder->orderItems as $item) {
+                foreach ($sellerItems as $item) {
                     OrderItem::create([
                         'order_id' => $newOrder->id,
                         'product_id' => $item->product_id,

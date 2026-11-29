@@ -120,6 +120,20 @@ class OrderController extends Controller
         try {
             DB::beginTransaction();
 
+            // Satu transaksi hanya untuk satu toko.
+            $sellerIds = Product::whereIn('id', $selectedItems->pluck('product_id'))
+                ->pluck('seller_id')
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($sellerIds->count() > 1) {
+                DB::rollBack();
+                return $this->errorResponse('Satu transaksi hanya untuk satu toko. Silakan pilih item dari satu toko saja.', 422);
+            }
+
+            $orderSellerId = $sellerIds->first();
+
             $subtotal = 0;
             $orderItemsData = [];
 
@@ -155,7 +169,7 @@ class OrderController extends Controller
             if ($request->filled('voucher_id')) {
                 $voucher = Voucher::find($request->voucher_id);
 
-                if ($voucher) {
+                if ($voucher && (int) $voucher->seller_id === (int) $orderSellerId) {
                     $voucherSellerSubtotal = 0;
                     foreach ($selectedItems as $item) {
                         $product = Product::find($item->product_id);

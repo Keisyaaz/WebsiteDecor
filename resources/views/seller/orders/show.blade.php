@@ -203,9 +203,15 @@
                         <div class="bg-gray-50/70 border-t border-gray-100 px-6 py-5">
                             <div class="max-w-md ml-auto space-y-2.5 text-xs tabular-nums">
                                 <div class="flex justify-between text-gray-500">
-                                    <span>Subtotal Produk</span>
+                                    <span>{{ $isMultiSellerOrder ? 'Subtotal Bagian Toko' : 'Subtotal Produk' }}</span>
                                     <span class="font-semibold text-gray-800">Rp {{ number_format($itemsSubtotal, 0, ',', '.') }}</span>
                                 </div>
+                                @if($isMultiSellerOrder)
+                                <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+                                    <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0"></i>
+                                    <span>Pesanan lama ini berisi produk dari beberapa toko. Bagian ini hanya menampilkan produk toko Anda; ongkir, PPN, dan total gabungan tidak ditampilkan.</span>
+                                </div>
+                                @else
                                 <div class="flex justify-between text-gray-500">
                                     <span>Ongkos Kirim</span>
                                     <span class="font-semibold text-gray-800">Rp {{ number_format($shippingFee, 0, ',', '.') }}</span>
@@ -230,14 +236,14 @@
                                     <span class="text-xs font-bold text-gray-700 uppercase tracking-wider">Total Pembayaran</span>
                                     <span class="text-xl font-bold text-primary">Rp {{ number_format($grandTotal, 0, ',', '.') }}</span>
                                 </div>
+                                @if(abs($adjustmentAmount) >= 1)
+                                <div class="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+                                    <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0"></i>
+                                    <span>Total tersimpan pada pesanan lama ini berbeda dari perhitungan standar (subtotal + ongkir + PPN 11% &minus; diskon).</span>
+                                </div>
+                                @endif
+                                @endif
                             </div>
-
-                            @if(abs($adjustmentAmount) >= 1)
-                            <div class="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
-                                <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0"></i>
-                                <span>Total tersimpan pada pesanan lama ini berbeda dari perhitungan standar (subtotal + ongkir + PPN 11% &minus; diskon).</span>
-                            </div>
-                            @endif
                         </div>
                     </div>
 

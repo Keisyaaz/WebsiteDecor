@@ -103,22 +103,15 @@
         <div class="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-16">
             <section class="space-y-10">
                 @if($cart && $cart->cartItems->count() > 0)
-                    <form action="{{ route('customer.cart.toggle-all') }}" method="POST"
-                          class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-5">
-                        @csrf
-                        @method('PATCH')
-                        <label class="flex items-center gap-3 cursor-pointer select-none">
-                            <input type="hidden" name="is_selected" value="0">
-                            <input type="checkbox" name="is_selected" value="1" class="custom-checkbox"
-                                   onchange="this.form.submit()"
-                                   {{ $selectableCount === 0 ? 'disabled' : '' }}
-                                   {{ $allSelected ? 'checked' : '' }}>
-                            <span class="text-[11px] font-bold uppercase tracking-widest text-gray-800">Pilih Semua Toko</span>
-                        </label>
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-5">
+                        <p class="flex items-start gap-2 text-[11px] font-semibold text-gray-500 leading-relaxed">
+                            <i class="fa-solid fa-circle-info text-primary text-[10px] mt-0.5"></i>
+                            <span>Satu transaksi hanya untuk satu toko. Memilih toko lain otomatis mengganti pilihanmu.</span>
+                        </p>
                         <span class="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                             {{ $selectedCount }} dipilih &middot; {{ $selectableCount }} tersedia
                         </span>
-                    </form>
+                    </div>
 
                     @foreach ($storeGroups as $sellerId => $group)
                     @php

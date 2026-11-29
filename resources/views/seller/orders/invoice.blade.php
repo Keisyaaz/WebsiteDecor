@@ -33,8 +33,9 @@
         ])->filter()->implode(', ');
         $storeName = $order->orderItems->first()->product->seller->store_name ?? 'DECOR Official Store';
         $itemsSubtotal = (float) $order->orderItems->sum(fn($item) => (float) $item->price * (int) $item->quantity);
-        $discountAmount = (float) ($order->discount_amount ?? 0);
-        $others = (float) $order->total_price - $itemsSubtotal + $discountAmount;
+        $discountAmount = $isMultiSellerOrder ? 0 : (float) ($order->discount_amount ?? 0);
+        $others = $isMultiSellerOrder ? 0 : (float) $order->total_price - $itemsSubtotal + $discountAmount;
+        $invoiceTotal = $isMultiSellerOrder ? $itemsSubtotal : (float) $order->total_price;
         $statusLabel = match($order->status) {
             'pending' => 'Pending',
             'waiting_verification' => 'Menunggu Verifikasi',
@@ -144,6 +145,11 @@
                     <span>Subtotal Produk</span>
                     <span class="text-gray-900">Rp {{ number_format($itemsSubtotal, 0, ',', '.') }}</span>
                 </div>
+                @if($isMultiSellerOrder)
+                <div class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                    Pesanan lama ini berisi produk dari beberapa toko. Invoice ini hanya mencakup produk toko Anda.
+                </div>
+                @endif
                 @if(abs($others) >= 1)
                 <div class="flex justify-between text-xs text-gray-500 font-bold uppercase tracking-widest">
                     <span>Ongkir &amp; PPN</span>
@@ -157,8 +163,8 @@
                 </div>
                 @endif
                 <div class="flex justify-between items-center pt-2">
-                    <p class="text-xs font-black uppercase tracking-[0.2em] text-gray-900">Grand Total</p>
-                    <p class="text-2xl sm:text-3xl font-black text-primary tracking-tighter">Rp {{ number_format($order->total_price, 0, ',', '.') }}</p>
+                    <p class="text-xs font-black uppercase tracking-[0.2em] text-gray-900">{{ $isMultiSellerOrder ? 'Total Bagian Toko' : 'Grand Total' }}</p>
+                    <p class="text-2xl sm:text-3xl font-black text-primary tracking-tighter">Rp {{ number_format($invoiceTotal, 0, ',', '.') }}</p>
                 </div>
             </div>
         </div>

@@ -198,7 +198,7 @@
                                 </div>
                             </div>
                             <div class="text-right">
-                                <p class="text-xs font-bold text-gray-900">Rp {{ number_format($order->total_price, 0, ',', '.') }}</p>
+                                <p class="text-xs font-bold text-gray-900">Rp {{ number_format($order->orderItems->sum(fn($item) => (float) $item->price * (int) $item->quantity), 0, ',', '.') }}</p>
                                 <span class="text-[8px] font-black uppercase px-2 py-0.5 rounded-full {{ $order->status == 'completed' ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600' }}">
                                     {{ $order->status }}
                                 </span>

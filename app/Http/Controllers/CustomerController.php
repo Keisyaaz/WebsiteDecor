@@ -228,7 +228,14 @@ class CustomerController extends Controller
 
         if ($cartItem) {
             $cartItem->increment('quantity', $quantity);
+            $cartItem->update(['is_selected' => true]);
         } else {
+            // Satu transaksi hanya untuk satu toko: item baru melepas pilihan toko lain.
+            CartItem::where('cart_id', $cart->id)
+                ->where('is_selected', true)
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $product->seller_id))
+                ->update(['is_selected' => false]);
+
             CartItem::create([
                 'cart_id' => $cart->id,
                 'product_id' => $productId,
@@ -264,6 +271,16 @@ class CustomerController extends Controller
             return back()->with('error', "Produk \"{$cartItem->product->name}\" sedang habis dan tidak dapat dipilih.");
         }
 
+        // Satu transaksi hanya untuk satu toko: memilih item toko lain melepas pilihan toko sebelumnya.
+        if ($selecting) {
+            $sellerId = $cartItem->product->seller_id ?? null;
+
+            CartItem::where('cart_id', $cartItem->cart_id)
+                ->where('id', '!=', $cartItem->id)
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $sellerId))
+                ->update(['is_selected' => false]);
+        }
+
         $cartItem->is_selected = $selecting;
         $cartItem->save();
         return back();
@@ -289,11 +306,19 @@ class CustomerController extends Controller
         }
 
         $select = filter_var($request->input('is_selected'), FILTER_VALIDATE_BOOLEAN);
+        $sellerId = $request->input('seller_id');
+
+        // Satu transaksi hanya untuk satu toko: memilih satu toko melepas pilihan toko lain.
+        if ($select && $request->filled('seller_id')) {
+            $cart->cartItems()
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $sellerId))
+                ->update(['is_selected' => false]);
+        }
 
         // Kalau seller_id dikirim, "pilih semua" hanya berlaku untuk toko tersebut.
         $itemsQuery = $cart->cartItems()
-            ->when($request->filled('seller_id'), function ($query) use ($request) {
-                $query->whereHas('product', fn ($q) => $q->where('seller_id', $request->input('seller_id')));
+            ->when($request->filled('seller_id'), function ($query) use ($sellerId) {
+                $query->whereHas('product', fn ($q) => $q->where('seller_id', $sellerId));
             });
 
         if ($select) {
@@ -374,7 +399,20 @@ class CustomerController extends Controller
                 ->with('error', "Stok tidak mencukupi untuk: {$names}. Silakan sesuaikan jumlah atau hapus item tersebut.");
         }
 
-        // Fetch claimed and unused vouchers for this user
+        // Satu transaksi hanya untuk satu toko.
+        $selectedSellerIds = $selectedItems
+            ->map(fn ($item) => $item->product->seller_id ?? 0)
+            ->unique()
+            ->values();
+
+        if ($selectedSellerIds->count() > 1) {
+            return redirect()->route('customer.cart')
+                ->with('error', 'Satu transaksi hanya untuk satu toko. Silakan pilih item dari satu toko saja.');
+        }
+
+        $selectedSellerId = $selectedSellerIds->first();
+
+        // Fetch claimed and unused vouchers for this user (hanya voucher toko yang dipilih)
         $claimedVouchers = VoucherClaim::with(['voucher.seller.user'])
             ->where('user_id', $user->id)
             ->where('is_used', false)
@@ -382,7 +420,8 @@ class CustomerController extends Controller
             ->map(function ($claim) {
                 return $claim->voucher;
             })
-            ->filter();
+            ->filter()
+            ->filter(fn ($voucher) => (int) $voucher->seller_id === (int) $selectedSellerId);
 
         return view('customer.checkout', compact('cart', 'customer', 'user', 'claimedVouchers'));
     }
@@ -410,6 +449,18 @@ class CustomerController extends Controller
         try {
         DB::transaction(function () use ($customer, $cart, $request, $address, &$createdOrderId) {
             $selectedItems = $cart->cartItems->where('is_selected', true);
+
+            // Satu transaksi hanya untuk satu toko.
+            $orderSellerIds = $selectedItems
+                ->map(fn ($item) => $item->product->seller_id ?? 0)
+                ->unique()
+                ->values();
+
+            if ($orderSellerIds->count() > 1) {
+                throw new \RuntimeException('Satu transaksi hanya untuk satu toko. Silakan pilih item dari satu toko saja.');
+            }
+
+            $orderSellerId = $orderSellerIds->first();
 
             // Kunci baris produk & validasi stok agar tidak minus saat stok berebut
             $productIds = $selectedItems->pluck('product_id')->all();
@@ -440,7 +491,7 @@ class CustomerController extends Controller
             if ($request->filled('voucher_id')) {
                 $voucher = Voucher::find($request->voucher_id);
 
-                if ($voucher) {
+                if ($voucher && (int) $voucher->seller_id === (int) $orderSellerId) {
                     $voucherSellerSubtotal = $selectedItems
                         ->filter(fn ($item) => (int) $item->product->seller_id === (int) $voucher->seller_id)
                         ->sum(fn ($item) => $item->quantity * $item->product->price);
@@ -1602,11 +1653,13 @@ class CustomerController extends Controller
         $cart = Cart::firstOrCreate(['customer_id' => $customer->id]);
         
         $added = false;
+        $addedSellerIds = [];
         foreach ($order->orderItems as $item) {
             if ($item->product && $item->product->stock > 0) {
                 $cartItem = CartItem::where('cart_id', $cart->id)->where('product_id', $item->product_id)->first();
                 if ($cartItem) {
                     $cartItem->increment('quantity', 1);
+                    $cartItem->update(['is_selected' => true]);
                 } else {
                     CartItem::create([
                         'cart_id' => $cart->id,
@@ -1615,8 +1668,19 @@ class CustomerController extends Controller
                         'is_selected' => true
                     ]);
                 }
+                $addedSellerIds[] = $item->product->seller_id;
                 $added = true;
             }
+        }
+
+        // Satu transaksi hanya untuk satu toko: kalau pesanan lama berisi beberapa toko,
+        // hanya item dari satu toko yang tetap terpilih.
+        if ($added) {
+            $activeSellerId = $addedSellerIds[0] ?? null;
+
+            CartItem::where('cart_id', $cart->id)
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $activeSellerId))
+                ->update(['is_selected' => false]);
         }
         
         if ($added) {

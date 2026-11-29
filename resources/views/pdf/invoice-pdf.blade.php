@@ -83,9 +83,15 @@
 
             <tr class="total">
                 <td></td>
-                <td class="text-right">Total: Rp {{ number_format($order->total_price, 0, ',', '.') }}</td>
+                <td class="text-right">{{ $isMultiSellerOrder ? 'Total Bagian Toko' : 'Total' }}: Rp {{ number_format($isMultiSellerOrder ? $order->orderItems->sum(fn($item) => (float) $item->price * (int) $item->quantity) : $order->total_price, 0, ',', '.') }}</td>
             </tr>
         </table>
+
+        @if($isMultiSellerOrder)
+        <div class="mt-4" style="background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; padding: 10px; font-size: 12px; border-radius: 6px;">
+            Pesanan lama ini berisi produk dari beberapa toko. Invoice ini hanya mencakup produk toko Anda.
+        </div>
+        @endif
         
         <div class="mt-4" style="text-align: center; color: #777; font-size: 12px; margin-top: 50px;">
             Thank you for shopping at Decor!<br>

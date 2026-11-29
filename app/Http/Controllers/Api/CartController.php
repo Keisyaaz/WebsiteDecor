@@ -108,7 +108,14 @@ class CartController extends Controller
         if ($cartItem) {
             // Kalau sudah ada, tambahkan aja jumlahnya (quantity)
             $cartItem->increment('quantity', $quantity);
+            $cartItem->update(['is_selected' => true]);
         } else {
+            // Satu transaksi hanya untuk satu toko: item baru melepas pilihan toko lain.
+            CartItem::where('cart_id', $cart->id)
+                ->where('is_selected', true)
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $product->seller_id))
+                ->update(['is_selected' => false]);
+
             // Kalau belum ada, bikin item baru
             CartItem::create([
                 'cart_id'     => $cart->id,
@@ -169,6 +176,16 @@ class CartController extends Controller
             return $this->errorResponse('Produk sedang habis dan tidak dapat dipilih.', 400);
         }
 
+        // Satu transaksi hanya untuk satu toko: pilih item baru melepas toko sebelumnya.
+        if ($request->boolean('is_selected')) {
+            $sellerId = $cartItem->product->seller_id ?? null;
+
+            CartItem::where('cart_id', $cartItem->cart_id)
+                ->where('id', '!=', $cartItem->id)
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $sellerId))
+                ->update(['is_selected' => false]);
+        }
+
         $cartItem->update(['is_selected' => (bool) $request->is_selected]);
 
         return $this->successResponse($cartItem, 'Status seleksi diperbarui.');
@@ -177,7 +194,10 @@ class CartController extends Controller
     // 6. PILIH / BATAL PILIH SEMUA
     public function toggleAllSelection(Request $request)
     {
-        $request->validate(['is_selected' => 'required|boolean']);
+        $request->validate([
+            'is_selected' => 'required|boolean',
+            'seller_id' => 'nullable|integer',
+        ]);
 
         $user = $request->user();
         $customer = Customer::firstOrCreate(['user_id' => $user->id]);
@@ -187,14 +207,30 @@ class CartController extends Controller
             return $this->errorResponse('Keranjang belanja masih kosong.', 404);
         }
 
+        $sellerId = $request->input('seller_id');
+
+        // Satu transaksi hanya untuk satu toko: memilih satu toko melepas toko lain.
+        if ($request->boolean('is_selected') && $request->filled('seller_id')) {
+            $cart->cartItems()
+                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $sellerId))
+                ->update(['is_selected' => false]);
+        }
+
+        $items = $cart->cartItems
+            ->when($request->filled('seller_id'), function ($items) use ($sellerId) {
+                return $items->filter(fn ($item) => (int) ($item->product->seller_id ?? 0) === (int) $sellerId);
+            });
+
         if ($request->boolean('is_selected')) {
-            foreach ($cart->cartItems as $item) {
+            foreach ($items as $item) {
                 if ((int) ($item->product->stock ?? 0) > 0) {
                     $item->update(['is_selected' => true]);
                 }
             }
         } else {
-            $cart->cartItems()->update(['is_selected' => false]);
+            foreach ($items as $item) {
+                $item->update(['is_selected' => false]);
+            }
         }
 
         return $this->successResponse($cart->fresh('cartItems.product.images'), 'Status seleksi semua barang diperbarui.');
