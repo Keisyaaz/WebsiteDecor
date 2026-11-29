@@ -764,16 +764,34 @@ class SellerController extends Controller
 
     public function updateOrderStatus(Request $request, $id)
     {
-        $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'status' => 'required|in:pending,waiting_verification,paid,processing,shipped,completed,cancelled',
+            'tracking_number' => 'nullable|string|max:100|required_if:status,shipped',
+        ], [
+            'status.required' => 'Status pesanan wajib dipilih.',
+            'status.in' => 'Status pesanan tidak valid.',
+            'tracking_number.required_if' => 'Nomor resi wajib diisi saat menandai pesanan sebagai Dikirim (shipped).',
+            'tracking_number.max' => 'Nomor resi maksimal 100 karakter.',
         ]);
 
         // Pastikan pesanan ini memang berisi produk milik seller yang login
         $order = $this->findSellerOrder($id);
 
-        $order->update([
-            'status' => $request->status
-        ]);
+        if ($validator->fails()) {
+            return back()
+                ->withErrors($validator)
+                ->withInput()
+                ->with('status_order_id', $order->id);
+        }
+
+        $data = ['status' => $request->status];
+
+        // Resi hanya diubah kalau diisi, supaya status lain tidak menghapus resi lama.
+        if ($request->filled('tracking_number')) {
+            $data['tracking_number'] = trim($request->tracking_number);
+        }
+
+        $order->update($data);
 
         return back()->with('success', 'Status pesanan #' . $id . ' berhasil diperbarui!');
     }

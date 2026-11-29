@@ -199,6 +199,15 @@
                                     <div>
                                         <h4 class="font-bold text-sm {{ $isShipped && !$isCompleted ? 'text-primary' : 'text-gray-900' }}">Shipped</h4>
                                         <p class="text-xs {{ $isShipped && !$isCompleted ? 'text-primary' : 'text-gray-400' }} mt-0.5">In transit via {{ $order->shipping_courier }}</p>
+                                        @if($order->tracking_number && $isShipped)
+                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                            <span class="text-[9px] font-black uppercase tracking-widest text-gray-400">Resi</span>
+                                            <span class="font-mono text-xs font-bold text-gray-900 break-all">{{ $order->tracking_number }}</span>
+                                            <button type="button" data-tracking="{{ $order->tracking_number }}" onclick="copyTracking(this)" class="text-[9px] font-bold uppercase tracking-widest text-primary border border-primary/40 rounded px-2 py-0.5 hover:bg-primary hover:text-white transition-colors">
+                                                Salin
+                                            </button>
+                                        </div>
+                                        @endif
                                     </div>
                                 </div>
 
@@ -267,6 +276,17 @@
                                     <h4 class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">Payment</h4>
                                     <p class="text-xs text-gray-600 leading-relaxed font-medium capitalize">
                                         {{ str_replace('_', ' ', $order->payment_method) }}
+                                    </p>
+                                </div>
+                                <div class="flex-1">
+                                    <h4 class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">Shipping</h4>
+                                    <p class="text-xs text-gray-600 leading-relaxed font-medium">
+                                        {{ $order->shipping_courier ?? '-' }}<br>
+                                        @if($order->tracking_number)
+                                        Resi: <span class="font-mono font-bold text-gray-900 break-all">{{ $order->tracking_number }}</span>
+                                        @else
+                                        Resi belum tersedia
+                                        @endif
                                     </p>
                                 </div>
                             </div>
@@ -479,5 +499,29 @@
             </script>
         @endif
     @endif
+
+    <script>
+        function copyTracking(button) {
+            const value = button.dataset.tracking || '';
+            const label = button.innerHTML;
+            const done = () => {
+                button.innerHTML = 'Tersalin';
+                setTimeout(() => { button.innerHTML = label; }, 1500);
+            };
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(value).then(done).catch(done);
+                return;
+            }
+
+            const input = document.createElement('textarea');
+            input.value = value;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            input.remove();
+            done();
+        }
+    </script>
 </body>
 </html>

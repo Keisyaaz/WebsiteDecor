@@ -18,6 +18,7 @@ class Order extends Model
         'shipping_address',
         'payment_method',
         'status',
+        'tracking_number',
         'has_reviewed',
         'payment_proof',
         'voucher_id',

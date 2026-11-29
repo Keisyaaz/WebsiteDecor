@@ -122,6 +122,9 @@
                         <h3 class="text-base sm:text-lg font-bold text-gray-800 truncate">{{ $order->customer->user->full_name ?? 'Customer' }}</h3>
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-gray-400 font-bold uppercase tracking-tight">
                             <span><i class="fa-regular fa-calendar mr-1"></i> {{ $order->created_at->format('d M Y') }}</span>
+                            @if($order->tracking_number)
+                            <span class="normal-case tracking-normal text-indigo-600 font-mono">Resi: {{ $order->tracking_number }}</span>
+                            @endif
                             <span><i class="fa-solid fa-box mr-1"></i> {{ $order->orderItems->sum('quantity') }} Items</span>
                         </div>
                     </div>
@@ -142,14 +145,14 @@
                             </div>
                         @elseif($order->status == 'paid')
                             <div class="relative group/action">
-                                <button type="button" onclick="openStatusModal('{{ route('seller.orders.update-status', $order->id) }}')" class="{{ $primaryIconBtn }}" aria-label="Proses & Kirim" title="Proses & Kirim">
+                                <button type="button" data-url="{{ route('seller.orders.update-status', $order->id) }}" data-tracking="{{ $order->tracking_number }}" onclick="openStatusModal(this.dataset.url, this.dataset.tracking || null)" class="{{ $primaryIconBtn }}" aria-label="Proses & Kirim" title="Proses & Kirim">
                                     <i class="fa-solid fa-truck-fast text-xs"></i>
                                 </button>
                                 <span class="{{ $tooltipClass }}">Proses & Kirim</span>
                             </div>
                         @elseif($order->status == 'shipped')
                             <div class="relative group/action">
-                                <button type="button" onclick="openStatusModal('{{ route('seller.orders.update-status', $order->id) }}')" class="{{ $primaryIconBtn }}" aria-label="Update Status" title="Update Status">
+                                <button type="button" data-url="{{ route('seller.orders.update-status', $order->id) }}" data-tracking="{{ $order->tracking_number }}" onclick="openStatusModal(this.dataset.url, this.dataset.tracking || null)" class="{{ $primaryIconBtn }}" aria-label="Update Status" title="Update Status">
                                     <i class="fa-solid fa-rotate text-xs"></i>
                                 </button>
                                 <span class="{{ $tooltipClass }}">Update Status</span>
@@ -195,7 +198,19 @@
             <form id="updateStatusForm" method="POST" action="">
                 @csrf
                 @method('PATCH')
-                <div class="space-y-2">
+                <div class="space-y-4">
+                    <div>
+                        <label for="trackingNumberInput" class="text-[10px] font-black uppercase tracking-widest text-gray-400">Nomor Resi</label>
+                        <input type="text" name="tracking_number" id="trackingNumberInput" maxlength="100" required
+                               value="{{ old('tracking_number') }}"
+                               placeholder="Contoh: JNE1234567890"
+                               class="mt-2 w-full h-11 rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-800 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10">
+                        <p class="mt-1.5 text-[10px] text-gray-400">Wajib diisi saat menandai pesanan dikirim.</p>
+                        @error('tracking_number')
+                        <p class="mt-1.5 text-[10px] font-semibold text-red-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+
                     <!-- Tombol Set Status Shipped -->
                     <button type="submit" name="status" value="shipped" class="w-full text-left p-4 rounded-xl border border-gray-100 hover:border-indigo-500 hover:bg-indigo-50 transition-all text-xs font-bold text-gray-700">
                         <i class="fa-solid fa-box mr-2"></i> Pesanan Dikirim (Shipped)
@@ -217,15 +232,25 @@
             main.classList.toggle('main-expanded'); 
         });
 
-        function openStatusModal(url) {
+        function openStatusModal(url, tracking) {
     const form = document.getElementById('updateStatusForm');
     
     // Langsung masukkan URL yang kita ambil dari tombol tadi
-    form.action = url; 
+    form.action = url;
+
+    // Isi resi lama kalau ada; saat modal dibuka ulang karena error validasi, biarkan nilai old().
+    if (tracking !== undefined) {
+        document.getElementById('trackingNumberInput').value = tracking || '';
+    }
     
     document.getElementById('statusModal').classList.remove('hidden');
     document.getElementById('statusModal').classList.add('flex');
 }
+
+        // Buka lagi modal kalau validasi nomor resi gagal.
+        @if(session('status_order_id'))
+        openStatusModal('{{ route('seller.orders.update-status', session('status_order_id')) }}');
+        @endif
 
         function closeStatusModal() {
             document.getElementById('statusModal').classList.add('hidden');

@@ -101,6 +101,8 @@
             <div>
                 <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Kurir</p>
                 <p class="text-xs font-bold text-gray-800 mt-1">{{ strtoupper($order->shipping_courier ?? 'Standard Delivery') }}</p>
+                <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-3">No. Resi</p>
+                <p class="text-xs font-bold text-gray-800 mt-1 font-mono">{{ $order->tracking_number ?: '-' }}</p>
             </div>
             <div>
                 <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pembayaran</p>

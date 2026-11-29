@@ -80,6 +80,7 @@
                     <p class="text-[8px] font-bold text-gray-600 uppercase">Logistic</p>
                     <p class="text-lg font-black italic tracking-tighter uppercase text-black">{{ $order->shipping_courier ?? 'JNE Trucking' }}</p>
                     <p class="text-[9px] font-bold text-gray-600 uppercase mt-1">{{ $totalItems }} item</p>
+                    <p class="text-[10px] font-black text-black mt-1.5">RESI: {{ $order->tracking_number ?? '-' }}</p>
                 </div>
                 <div class="text-right">
                     <p class="text-[10px] font-bold uppercase border-2 border-black px-3 py-1 text-black">FRAGILE</p>

@@ -337,6 +337,27 @@
                     @endif
 
                     <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-3">
+                        <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pengiriman</p>
+                        <div class="flex justify-between gap-3 text-xs">
+                            <span class="text-gray-400">Kurir</span>
+                            <span class="font-bold text-gray-800 text-right">{{ $order->shipping_courier ?? '-' }}</span>
+                        </div>
+                        <div class="flex justify-between gap-3 text-xs items-center">
+                            <span class="text-gray-400">No. Resi</span>
+                            @if($order->tracking_number)
+                            <span class="font-mono font-bold text-gray-900 text-right break-all">{{ $order->tracking_number }}</span>
+                            @else
+                            <span class="text-gray-400 italic text-right">Belum ada resi</span>
+                            @endif
+                        </div>
+                        @if($order->tracking_number)
+                        <button type="button" data-tracking="{{ $order->tracking_number }}" onclick="copyTracking(this)" class="w-full border border-gray-200 text-gray-700 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-gray-50 transition-all">
+                            <i class="fa-regular fa-copy mr-1.5"></i> Salin Resi
+                        </button>
+                        @endif
+                    </div>
+
+                    <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-3">
                         <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Dokumen Pesanan</p>
                         <div class="flex flex-col gap-2">
                             <a href="{{ route('seller.orders.invoice', $order->id) }}" target="_blank" class="inline-flex items-center justify-center bg-primary text-white py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest hover:opacity-90 transition-all">
@@ -353,5 +374,29 @@
 
         @include('partials.footer')
     </main>
+
+    <script>
+        function copyTracking(button) {
+            const value = button.dataset.tracking || '';
+            const label = button.innerHTML;
+            const done = () => {
+                button.innerHTML = '<i class="fa-solid fa-check mr-1.5"></i> Tersalin';
+                setTimeout(() => { button.innerHTML = label; }, 1500);
+            };
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(value).then(done).catch(done);
+                return;
+            }
+
+            const input = document.createElement('textarea');
+            input.value = value;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            input.remove();
+            done();
+        }
+    </script>
 </body>
 </html>
