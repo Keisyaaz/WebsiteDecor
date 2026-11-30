@@ -36,7 +36,7 @@ Route::get('/download', function () {
  * memblokir gambar yang dimuat lewat fetch/CanvasKit. Jalur ini melewati
  * Laravel supaya header CORS bisa dipasang.
  */
-Route::get('/media/{path}', [\App\Http\Controllers\MediaController::class, 'show'])
+Route::match(['get', 'head', 'options'], '/media/{path}', [\App\Http\Controllers\MediaController::class, 'show'])
     ->where('path', '.*')
     ->name('media.show');
 
