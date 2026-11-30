@@ -31,14 +31,10 @@ Route::get('/download', function () {
 
 /*
  * Berkas publik dari disk "public" untuk konsumen lintas-origin (app mobile /
- * Flutter Web). /storage/ dilayani langsung oleh web server sehingga tidak
- * pernah melewati Laravel dan tidak mendapat header CORS; browser lalu
- * memblokir gambar yang dimuat lewat fetch/CanvasKit. Jalur ini melewati
- * Laravel supaya header CORS bisa dipasang.
+ * Flutter Web) dilayani oleh routes/media.php di luar grup "web", supaya
+ * header CORS terkirim dan respons tetap bisa di-cache CDN.
  */
-Route::match(['get', 'head', 'options'], '/media/{path}', [\App\Http\Controllers\MediaController::class, 'show'])
-    ->where('path', '.*')
-    ->name('media.show');
+
 
 // Jalur AI murni ke Controller
 
