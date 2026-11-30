@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -15,8 +15,12 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class MediaController extends Controller
 {
-    public function show(string $path): BinaryFileResponse|JsonResponse
+    public function show(string $path): BinaryFileResponse|Response
     {
+        if (request()->isMethod('OPTIONS')) {
+            return $this->corsHeaders(response()->noContent());
+        }
+
         $relative = ltrim(rawurldecode($path), '/');
 
         // Tolak path yang mencoba keluar dari folder storage.
@@ -39,14 +43,22 @@ class MediaController extends Controller
         }
 
         $response = response()->file($absolute, [
-            'Access-Control-Allow-Origin' => '*',
-            'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
-            'Access-Control-Allow-Headers' => '*',
             'Access-Control-Expose-Headers' => 'Content-Length, Content-Range',
-            'Cross-Origin-Resource-Policy' => 'cross-origin',
-            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
+
+        return $this->corsHeaders($response);
+    }
+
+    /**
+     * Header yang sama dipakai respons berkas maupun preflight OPTIONS.
+     */
+    private function corsHeaders($response)
+    {
+        $response->headers->set('Access-Control-Allow-Origin', '*');
+        $response->headers->set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        $response->headers->set('Access-Control-Allow-Headers', '*');
+        $response->headers->set('Cross-Origin-Resource-Policy', 'cross-origin');
 
         return $response;
     }
