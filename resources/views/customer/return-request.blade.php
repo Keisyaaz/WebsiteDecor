@@ -200,12 +200,13 @@
                             <p class="text-[10px] text-gray-500 mt-1">Requested on {{ \Carbon\Carbon::parse($return->return_date)->format('d M Y') }}</p>
                         </div>
                         <div class="text-right flex items-center gap-4">
-                            <span class="px-3 py-1 rounded text-[10px] font-black uppercase tracking-widest 
-                                @if($return->status == 'pending') bg-yellow-100 text-yellow-600 
-                                @elseif($return->status == 'approved') bg-green-100 text-green-600 
-                                @elseif($return->status == 'rejected') bg-red-100 text-red-600 
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap
+                                @if($return->status == 'pending') bg-amber-50 text-amber-600 border-amber-200
+                                @elseif($return->status == 'approved') bg-green-50 text-green-600 border-green-200
+                                @elseif($return->status == 'rejected') bg-red-50 text-red-600 border-red-200
+                                @else bg-gray-50 text-gray-600 border-gray-200
                                 @endif">
-                                {{ $return->status }}
+                                {{ strtoupper($return->status) }}
                             </span>
                         </div>
                     </a>

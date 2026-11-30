@@ -52,18 +52,14 @@
                     </div>
                     
                     <!-- Status Badge -->
-                    <div class="px-6 py-3 rounded-2xl flex items-center gap-3
-                        @if($return->status == 'pending') bg-yellow-50 text-yellow-600 border border-yellow-100
-                        @elseif($return->status == 'approved') bg-green-50 text-green-600 border border-green-100
-                        @elseif($return->status == 'rejected') bg-red-50 text-red-600 border border-red-100
+                    <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap
+                        @if($return->status == 'pending') bg-amber-50 text-amber-600 border-amber-200
+                        @elseif($return->status == 'approved') bg-green-50 text-green-600 border-green-200
+                        @elseif($return->status == 'rejected') bg-red-50 text-red-600 border-red-200
+                        @else bg-gray-50 text-gray-600 border-gray-200
                         @endif">
-                        <div class="w-2.5 h-2.5 rounded-full animate-pulse
-                            @if($return->status == 'pending') bg-yellow-500
-                            @elseif($return->status == 'approved') bg-green-500
-                            @elseif($return->status == 'rejected') bg-red-500
-                            @endif"></div>
-                        <span class="text-xs font-black uppercase tracking-widest">{{ $return->status }}</span>
-                    </div>
+                        {{ strtoupper($return->status) }}
+                    </span>
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">

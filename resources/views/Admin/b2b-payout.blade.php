@@ -122,9 +122,9 @@
                                 </td>
                                 <td class="px-6 py-4">
                                     @if($order->payout_status === 'REQUESTED')
-                                        <span class="bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full text-[10px] font-bold">MENUNGGU</span>
+                                        <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border bg-amber-50 text-amber-600 border-amber-200 whitespace-nowrap">MENUNGGU</span>
                                     @else
-                                        <span class="bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full text-[10px] font-bold">DIBAYAR</span>
+                                        <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border bg-green-50 text-green-600 border-green-200 whitespace-nowrap">DIBAYAR</span>
                                         <p class="text-[10px] text-gray-400 mt-1">{{ $order->payout_paid_at?->format('d M Y H:i') }}</p>
                                     @endif
                                 </td>

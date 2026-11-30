@@ -83,18 +83,30 @@
                     <!-- HEADER CARD -->
                     <div class="p-8 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                         <div>
-                            <span class="text-[10px] font-black text-primary uppercase tracking-widest">
-                                @if($order->productReturn)
-                                    @if($order->productReturn->status == 'approved')
-                                        <span class="text-green-600">Returned</span>
-                                    @elseif($order->productReturn->status == 'rejected')
-                                        <span class="text-red-500">Return Rejected</span>
-                                    @else
-                                        <span class="text-yellow-600">Return Pending</span>
-                                    @endif
-                                @else
-                                    {{ $order->status == 'shipped' ? 'In Transit' : ($order->status == 'completed' ? 'Delivered' : $order->status) }}
-                                @endif
+                            @php
+                                if ($order->productReturn) {
+                                    if ($order->productReturn->status == 'approved') {
+                                        $trackBadgeCls = 'bg-green-50 text-green-600 border-green-200';
+                                        $trackBadgeLabel = 'RETURNED';
+                                    } elseif ($order->productReturn->status == 'rejected') {
+                                        $trackBadgeCls = 'bg-red-50 text-red-600 border-red-200';
+                                        $trackBadgeLabel = 'RETURN REJECTED';
+                                    } else {
+                                        $trackBadgeCls = 'bg-amber-50 text-amber-600 border-amber-200';
+                                        $trackBadgeLabel = 'RETURN PENDING';
+                                    }
+                                } else {
+                                    $trackBadgeCls = match($order->status) {
+                                        'completed' => 'bg-green-50 text-green-600 border-green-200',
+                                        'shipped', 'paid' => 'bg-blue-50 text-blue-600 border-blue-200',
+                                        'cancelled' => 'bg-red-50 text-red-600 border-red-200',
+                                        default => 'bg-amber-50 text-amber-600 border-amber-200',
+                                    };
+                                    $trackBadgeLabel = $order->status == 'shipped' ? 'IN TRANSIT' : ($order->status == 'completed' ? 'DELIVERED' : strtoupper($order->status));
+                                }
+                            @endphp
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap {{ $trackBadgeCls }}">
+                                {{ $trackBadgeLabel }}
                             </span>
                             <h2 class="text-xl font-bold text-gray-900 mt-1">Order @if($order->return_code) #DEC-{{ str_replace('RET-', '', $order->return_code) }}-RET @else #DEC-{{ $order->id }} @endif</h2>
                             <p class="text-xs text-gray-500 mt-1 font-medium">
@@ -199,15 +211,6 @@
                                     <div>
                                         <h4 class="font-bold text-sm {{ $isShipped && !$isCompleted ? 'text-primary' : 'text-gray-900' }}">Shipped</h4>
                                         <p class="text-xs {{ $isShipped && !$isCompleted ? 'text-primary' : 'text-gray-400' }} mt-0.5">In transit via {{ $order->shipping_courier }}</p>
-                                        @if($order->tracking_number && $isShipped)
-                                        <div class="mt-2 flex flex-wrap items-center gap-2">
-                                            <span class="text-[9px] font-black uppercase tracking-widest text-gray-400">Resi</span>
-                                            <span class="font-mono text-xs font-bold text-gray-900 break-all">{{ $order->tracking_number }}</span>
-                                            <button type="button" data-tracking="{{ $order->tracking_number }}" onclick="copyTracking(this)" class="text-[9px] font-bold uppercase tracking-widest text-primary border border-primary/40 rounded px-2 py-0.5 hover:bg-primary hover:text-white transition-colors">
-                                                Salin
-                                            </button>
-                                        </div>
-                                        @endif
                                     </div>
                                 </div>
 
@@ -276,17 +279,6 @@
                                     <h4 class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">Payment</h4>
                                     <p class="text-xs text-gray-600 leading-relaxed font-medium capitalize">
                                         {{ str_replace('_', ' ', $order->payment_method) }}
-                                    </p>
-                                </div>
-                                <div class="flex-1">
-                                    <h4 class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">Shipping</h4>
-                                    <p class="text-xs text-gray-600 leading-relaxed font-medium">
-                                        {{ $order->shipping_courier ?? '-' }}<br>
-                                        @if($order->tracking_number)
-                                        Resi: <span class="font-mono font-bold text-gray-900 break-all">{{ $order->tracking_number }}</span>
-                                        @else
-                                        Resi belum tersedia
-                                        @endif
                                     </p>
                                 </div>
                             </div>
@@ -499,29 +491,5 @@
             </script>
         @endif
     @endif
-
-    <script>
-        function copyTracking(button) {
-            const value = button.dataset.tracking || '';
-            const label = button.innerHTML;
-            const done = () => {
-                button.innerHTML = 'Tersalin';
-                setTimeout(() => { button.innerHTML = label; }, 1500);
-            };
-
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(value).then(done).catch(done);
-                return;
-            }
-
-            const input = document.createElement('textarea');
-            input.value = value;
-            document.body.appendChild(input);
-            input.select();
-            document.execCommand('copy');
-            input.remove();
-            done();
-        }
-    </script>
 </body>
 </html>

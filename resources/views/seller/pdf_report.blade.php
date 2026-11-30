@@ -102,7 +102,7 @@
 
     <div class="footer">
         <p>Dokumen ini dihasilkan secara otomatis oleh Decor Seller Portal.</p>
-        <p>Â© 2026 DECOR - All Rights Reserved</p>
+        <p>© 2026 DECOR - All Rights Reserved</p>
     </div>
 </body>
 </html>

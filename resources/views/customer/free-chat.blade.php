@@ -103,7 +103,7 @@
                     <i class="fa-regular fa-clock text-3xl"></i>
                 </div>
                 <h3 class="text-2xl font-black italic mb-3">Waktu Habis!</h3>
-                <p class="text-[12px] text-gray-500 leading-relaxed mb-8 italic">Sesi free consultation 30 menit Anda telah selesai. Lanjutkan diskusi dengan booking consultation.</p>
+                <p class="text-[12px] text-gray-500 leading-relaxed mb-8 italic">Sesi free consultation 1 menit 30 detik Anda telah selesai. Lanjutkan diskusi dengan booking consultation.</p>
                 
                 <a href="{{ route('customer.designers.book', $designer->id) }}" class="block w-full bg-primary text-white py-5 rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] shadow-xl shadow-primary/20 hover:scale-[1.03] transition-all">
                     Book Consultation

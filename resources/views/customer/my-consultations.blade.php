@@ -44,15 +44,15 @@
                             <img src="{{ $c->cover_image ? (\Illuminate\Support\Str::startsWith($c->cover_image, 'http') ? $c->cover_image : asset('storage/'.$c->cover_image)) : $defaultImage }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-700">
                             <div class="absolute top-4 right-4">
                                 @php
-                                    $statusLabel = \App\Models\Consultation::getStatusLabel($c->status);
+                                    $statusLabel = strtoupper(\App\Models\Consultation::getStatusLabel($c->status));
                                     $statusColor = match($c->status) {
-                                        4 => 'bg-green-500',
-                                        6 => 'bg-red-500',
-                                        7 => 'bg-orange-500',
-                                        default => 'bg-primary'
+                                        4 => 'bg-green-50/95 text-green-600 border-green-200',
+                                        3, 6 => 'bg-red-50/95 text-red-600 border-red-200',
+                                        1, 2, 8 => 'bg-blue-50/95 text-blue-600 border-blue-200',
+                                        default => 'bg-amber-50/95 text-amber-600 border-amber-200'
                                     };
                                 @endphp
-                                <span class="{{ $statusColor }} text-white text-[8px] font-black uppercase tracking-widest px-4 py-2 rounded-full shadow-lg">
+                                <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border backdrop-blur-sm shadow-sm whitespace-nowrap {{ $statusColor }}">
                                     {{ $statusLabel }}
                                 </span>
                             </div>
@@ -65,7 +65,11 @@
                                     <p class="text-[11px] font-bold text-gray-800">{{ $c->designer->user->full_name }}</p>
                                 </div>
                             </div>
-                            <h3 class="text-xl font-bold mb-3 tracking-tight group-hover:text-primary transition-colors line-clamp-1 shrink-0">{{ $c->title }}</h3>
+                            <h3 class="text-xl font-bold mb-2 tracking-tight group-hover:text-primary transition-colors line-clamp-1 shrink-0">{{ $c->title }}</h3>
+                            @php $latestRabNum = $c->quotes->first()?->proposal_number; @endphp
+                            @if($latestRabNum)
+                                <p class="text-[11px] font-semibold text-primary mb-2 shrink-0">No. Surat RAB: {{ $latestRabNum }}</p>
+                            @endif
                             <p class="text-xs text-gray-400 line-clamp-2 leading-relaxed mb-8 italic flex-grow">"{{ $c->description }}"</p>
                             
                             <div class="flex gap-3 shrink-0">

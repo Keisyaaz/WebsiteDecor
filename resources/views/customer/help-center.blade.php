@@ -125,8 +125,8 @@
                         <div class="bg-white border border-gray-100 p-6 rounded-2xl shadow-sm hover:border-primary transition-all">
                             <div class="flex justify-between items-start mb-4">
                                 <div>
-                                    <span class="text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full {{ $support->status == 'resolved' ? 'bg-green-50 text-green-600' : ($support->status == 'replied' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600') }}">
-                                        {{ $support->status }}
+                                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap {{ $support->status == 'resolved' ? 'bg-green-50 text-green-600 border-green-200' : ($support->status == 'replied' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-amber-50 text-amber-600 border-amber-200') }}">
+                                        {{ strtoupper($support->status) }}
                                     </span>
                                     <p class="text-[10px] text-gray-400 mt-2 font-medium">{{ $support->created_at->format('d M Y, H:i') }}</p>
                                 </div>

@@ -1,548 +1,415 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Decor Seller - Edit Produk</title>
+    <title>DECOR Seller - Edit Produk</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    @include('seller.partials.head')
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#B5733A',
+                        'primary-dark': '#8A5229',
+                        secondary: '#E3DCD6',
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        heading: ['"Poppins"', 'sans-serif'],
+                    },
+                    letterSpacing: {
+                        tight: '-0.02em',
+                    }
+                }
+            }
+        }
+    </script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-        body { background-color: #F8F6F4; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap');
+        body { background-color: #F8F6F4; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; color: #1F2937; }
+        h1, h2, h3, h4, h5, h6, .font-heading, .hero-banner-text { font-family: 'Poppins', sans-serif; letter-spacing: -0.02em; }
+        p, label, input, select, textarea, table, td, th { font-family: 'Plus Jakarta Sans', sans-serif; }
+        p { line-height: 1.6; }
+        a.bg-primary, button.bg-primary, button[type="submit"]:not(.btn-plain), .cta-button, .btn-primary { font-family: 'Poppins', sans-serif; letter-spacing: -0.02em; }
         .bg-primary { background-color: #B5733A; }
         .text-primary { color: #B5733A; }
-        .bg-secondary { background-color: #E3DCD6; }
         .active-link { background-color: rgba(181, 115, 58, 0.1); color: #B5733A; border-right: 4px solid #B5733A; }
         .sidebar-transition { transition: transform 0.3s ease-in-out, margin 0.3s ease-in-out; }
-        .sidebar-hidden { transform: translateX(-100%); }
-        .main-expanded { margin-left: 0 !important; left: 0 !important; }
-        input:focus, select:focus, textarea:focus { border-color: #B5733A !important; ring: 0 !important; outline: none !important; }
+        @media (max-width: 767px) {
+            #sidebar { transform: translateX(-100%); }
+            #sidebar.sidebar-open { transform: translateX(0); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); }
+            #main-content { margin-left: 0 !important; }
+        }
+        @media (min-width: 768px) {
+            #sidebar.sidebar-hidden { transform: translateX(-100%); }
+            #main-content.main-expanded { margin-left: 0 !important; }
+        }
     </style>
 </head>
-<body class="text-gray-800">
+<body class="text-gray-800 bg-[#F8F6F4]">
 
     @include('seller.partials.sidebar')
 
-    <main id="main-content" class="flex-1 flex flex-col ml-64 sidebar-transition min-h-screen">
-        
-        <header class="h-16 bg-primary flex items-center justify-between px-8 sticky top-0 z-40 shadow-sm">
-            <div class="flex items-center">
-                <button id="toggle-sidebar" class="text-white hover:opacity-80 mr-4 flex items-center justify-center transition-transform active:scale-95">
-                    <i class="fa-solid fa-bars-staggered text-xl"></i>
-                </button>
-                <h2 class="font-bold text-xs uppercase tracking-widest text-white leading-none">Edit Product</h2>
-            </div>
-        </header>
+    @php
+        $statusBadge = match($product->status) {
+            'approved' => ['label' => 'APPROVED', 'class' => 'bg-green-50 text-green-600 border-green-200'],
+            'rejected' => ['label' => 'REJECTED', 'class' => 'bg-red-50 text-red-600 border-red-200'],
+            default => ['label' => 'PENDING', 'class' => 'bg-amber-50 text-amber-600 border-amber-200'],
+        };
+        $cleanPrice = old('price', $product->price);
+        $rawPrice = is_numeric($cleanPrice) ? max(1, (int) round((float) $cleanPrice)) : '';
+        $formattedPrice = $rawPrice !== '' ? number_format($rawPrice, 0, ',', '.') : '';
+        $cleanStock = old('stock', $product->stock);
+        $rawStock = is_numeric($cleanStock) ? max(1, (int) $cleanStock) : '';
+    @endphp
+
+    <main id="main-content" class="flex-1 flex flex-col ml-0 md:ml-64 sidebar-transition min-h-screen">
+
+        @include('seller.partials.header', ['title' => 'Edit Produk'])
 
         <form action="{{ route('seller.products.update', $product->id) }}" method="POST" enctype="multipart/form-data" class="flex-1 flex flex-col">
             @csrf
             @method('PUT')
 
-            <div class="p-8 space-y-8 flex-1">
-                <div>
-                    <h2 class="text-3xl font-bold text-gray-800 tracking-tight">Edit Product: <span class="text-primary">{{ $product->name }}</span></h2>
-                    <p class="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-widest">Update your item's information and keep your gallery up to date.</p>
+            <div class="p-4 sm:p-6 lg:p-8 flex-1 max-w-7xl w-full space-y-6">
+
+                <!-- Header Bar -->
+                <div class="flex items-center gap-3.5">
+                    <a href="{{ route('seller.products.index') }}" aria-label="Kembali ke Kelola Produk" title="Kembali ke Kelola Produk"
+                        class="w-10 h-10 rounded-xl bg-white border border-gray-200 text-gray-500 hover:border-primary hover:text-primary inline-flex items-center justify-center transition-colors shrink-0 shadow-sm">
+                        <i class="fa-solid fa-arrow-left text-xs"></i>
+                    </a>
+                    <div class="min-w-0">
+                        <p class="text-[10px] font-bold text-primary uppercase tracking-widest mb-0.5">Kelola Produk</p>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <h2 class="text-xl font-bold tracking-tight text-gray-900 leading-tight truncate">Edit Produk: {{ $product->name }}</h2>
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap {{ $statusBadge['class'] }}">
+                                {{ $statusBadge['label'] }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-0.5">Perbarui informasi, harga, stok, dan galeri foto produk toko Anda.</p>
+                    </div>
                 </div>
 
                 @if ($errors->any())
-                    <div class="bg-red-50 text-red-500 p-4 rounded-lg text-sm font-bold">
-                        <ul>
+                    <div class="bg-red-50 border border-red-200 text-red-700 px-5 py-4 rounded-xl text-xs space-y-1">
+                        <p class="font-bold">Periksa kembali data yang diisi:</p>
+                        <ul class="list-disc list-inside space-y-0.5 font-medium">
                             @foreach ($errors->all() as $error)
-                                <li>- {{ $error }}</li>
+                                <li>{{ $error }}</li>
                             @endforeach
                         </ul>
                     </div>
                 @endif
 
-                <div class="space-y-8">
-                    <div class="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm space-y-6">
-                        <div class="flex items-center space-x-3 border-b border-gray-50 pb-4">
-                            <i class="fa-solid fa-circle-info text-primary"></i>
-                            <h3 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Basic Information</h3>
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                            
-                            <div class="space-y-2 md:col-span-2">
-                                <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Product Name</label>
-                                <input type="text" name="name" required value="{{ old('name', $product->name) }}" class="w-full bg-gray-50 rounded-lg p-3 text-sm border-transparent border-2 transition-all">
+                <div class="grid grid-cols-12 gap-6 items-start">
+
+                    <!-- KOLOM KIRI (8 KOLOM: DETAIL & GALERI) -->
+                    <div class="col-span-12 lg:col-span-8 space-y-6">
+
+                        <!-- Card 1: Informasi Produk & Deskripsi -->
+                        <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-5">
+                            <div class="pb-4 border-b border-gray-100">
+                                <h3 class="text-sm font-bold text-gray-900">Informasi Produk</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Detail utama yang tampil di halaman katalog pelanggan.</p>
                             </div>
 
-                            <div class="space-y-2">
-                                <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Category</label>
-                                <select name="category_id" required class="w-full bg-gray-50 rounded-lg p-3 text-sm border-transparent border-2">
-                                    @foreach($categories as $cat)
-                                        <option value="{{ $cat->id }}" {{ $cat->id == $product->category_id ? 'selected' : '' }}>
-                                            {{ $cat->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="space-y-2">
-                                <label class="text-[10px] font-bold text-primary uppercase tracking-widest">Design Style (For AI Match)</label>
-                                <select name="style" required class="w-full bg-orange-50 rounded-lg p-3 text-sm border-orange-200 border text-primary">
-                                    @foreach($styles as $style)
-                                        <option value="{{ $style }}" {{ $style == $product->style ? 'selected' : '' }}>
-                                            {{ $style }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="space-y-2">
-                                <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Material</label>
-                                <select name="material" required class="w-full bg-gray-50 rounded-lg p-3 text-sm border-transparent border-2">
-                                    <option value="" disabled>Pilih Material</option>
-                                    @foreach($materials as $material)
-                                        <option value="{{ $material }}" {{ $material == $product->material ? 'selected' : '' }}>
-                                            {{ $material }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="space-y-2">
-                                <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Price (IDR)</label>
-                                <div class="relative">
-                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">Rp</span>
-                                    <input type="number" name="price" required min="0" value="{{ old('price', $product->price) }}" class="w-full bg-gray-50 rounded-lg p-3 pl-10 text-sm border-2 @error('price') border-red-500 @else border-transparent @enderror">
+                            <div class="space-y-4">
+                                <div class="space-y-1.5">
+                                    <label for="name" class="block text-xs font-semibold text-gray-700">Nama Produk</label>
+                                    <input id="name" type="text" name="name" required value="{{ old('name', $product->name) }}"
+                                        placeholder="Contoh: Sofa Minimalis Kayu Jati 3 Dudukan"
+                                        class="w-full h-10 bg-white border border-gray-200 rounded-lg px-3.5 text-xs font-medium text-gray-800 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors">
                                 </div>
-                                @error('price')
-                                    <p class="text-red-500 text-xs font-semibold mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
 
-                            <div class="space-y-2">
-                                <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Stock Quantity</label>
-                                <input type="number" name="stock" required value="{{ old('stock', $product->stock) }}" class="w-full bg-gray-50 rounded-lg p-3 text-sm border-transparent border-2">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div class="space-y-1.5">
+                                        <label for="category_id" class="block text-xs font-semibold text-gray-700">Kategori</label>
+                                        <div class="relative">
+                                            <select id="category_id" name="category_id" required
+                                                class="appearance-none w-full h-10 bg-white border border-gray-200 rounded-lg pl-3.5 pr-8 text-xs font-medium text-gray-800 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors cursor-pointer">
+                                                @foreach($categories as $cat)
+                                                    <option value="{{ $cat->id }}" {{ old('category_id', $product->category_id) == $cat->id ? 'selected' : '' }}>
+                                                        {{ $cat->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <i class="fa-solid fa-chevron-down text-[10px] text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-1.5">
+                                        <label for="style" class="block text-xs font-semibold text-gray-700">Gaya Desain</label>
+                                        <div class="relative">
+                                            <select id="style" name="style" required
+                                                class="appearance-none w-full h-10 bg-white border border-gray-200 rounded-lg pl-3.5 pr-8 text-xs font-medium text-gray-800 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors cursor-pointer">
+                                                @foreach($styles as $style)
+                                                    <option value="{{ $style }}" {{ old('style', $product->style) == $style ? 'selected' : '' }}>
+                                                        {{ $style }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <i class="fa-solid fa-chevron-down text-[10px] text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                        </div>
+                                        <p class="text-[11px] text-gray-400">Membantu pencocokan rekomendasi gaya.</p>
+                                    </div>
+
+                                    <div class="space-y-1.5">
+                                        <label for="material" class="block text-xs font-semibold text-gray-700">Material Utama</label>
+                                        <div class="relative">
+                                            <select id="material" name="material" required
+                                                class="appearance-none w-full h-10 bg-white border border-gray-200 rounded-lg pl-3.5 pr-8 text-xs font-medium text-gray-800 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors cursor-pointer">
+                                                <option value="" disabled>Pilih Material</option>
+                                                @foreach($materials as $material)
+                                                    <option value="{{ $material }}" {{ old('material', $product->material) == $material ? 'selected' : '' }}>
+                                                        {{ $material }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <i class="fa-solid fa-chevron-down text-[10px] text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-1.5 pt-1">
+                                    <label for="description" class="block text-xs font-semibold text-gray-700">Deskripsi Produk</label>
+                                    <textarea id="description" name="description" rows="5" required
+                                        placeholder="Jelaskan ukuran, keunggulan bahan, finishing, serta perawatan produk..."
+                                        class="w-full bg-white border border-gray-200 rounded-lg p-3.5 text-xs font-medium text-gray-700 leading-relaxed focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors">{{ old('description', $product->description) }}</textarea>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm space-y-6">
-                        <div class="flex items-center space-x-3 border-b border-gray-50 pb-4">
-                            <i class="fa-solid fa-file-lines text-primary"></i>
-                            <h3 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Description</h3>
-                        </div>
-                        <textarea name="description" required class="w-full bg-gray-50 rounded-lg p-4 text-sm min-h-[150px] border-transparent border-2 transition-all">{{ old('description', $product->description) }}</textarea>
-                    </div>
-
-                    <div class="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm space-y-6">
-                        <div class="flex items-center justify-between border-b border-gray-50 pb-4">
-                            <div class="flex items-center space-x-3">
-                                <i class="fa-solid fa-image text-primary"></i>
-                                <h3 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Media Gallery</h3>
+                        <!-- Card 2: Galeri Foto Produk -->
+                        <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-4">
+                            <div class="pb-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 class="text-sm font-bold text-gray-900">Galeri Foto Produk</h3>
+                                    <p class="text-xs text-gray-500 mt-0.5">Format PNG atau JPG. Foto pertama otomatis menjadi foto utama.</p>
+                                </div>
+                                <button type="button" onclick="document.getElementById('file-upload').click()"
+                                    class="h-9 px-3.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:border-primary hover:text-primary inline-flex items-center gap-1.5 transition-colors">
+                                    <i class="fa-solid fa-plus text-[10px]"></i>
+                                    <span>Tambah Foto</span>
+                                </button>
                             </div>
-                            <span id="photo-counter" class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{ $product->images->count() }} / 8 foto</span>
-                        </div>
 
-                        <input type="file" name="images[]" id="file-upload" class="hidden" accept="image/png, image/jpeg, image/jpg, image/webp" multiple>
+                            <input type="file" name="images[]" id="file-upload" class="hidden" accept="image/png, image/jpeg, image/jpg" multiple onchange="previewImages(event)">
+                            <div id="deleted-images-container"></div>
 
-                        <div id="deleted-images-container"></div>
-                        <input type="hidden" name="primary_target" id="primary-target" value="">
-                        <div id="image-order-container"></div>
-
-                        <div id="media-grid" class="flex flex-wrap gap-3">
-                            @foreach($product->images as $index => $image)
-                                <div class="media-card w-24 h-24 rounded-xl border-2 {{ $index === 0 ? 'border-primary' : 'border-gray-200' }} p-1 relative shrink-0 bg-white server-card"
-                                     data-kind="server" data-id="{{ $image->id }}">
-                                    <img src="{{ asset($image->img_url) }}" class="w-full h-full object-cover rounded-lg" alt="{{ $product->name }} foto {{ $index + 1 }}">
-                                    <span class="main-badge absolute top-1.5 right-1.5 bg-primary text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md shadow-sm {{ $index === 0 ? '' : 'hidden' }}">MAIN</span>
-                                    <button type="button" onclick="setPrimary(this)" class="main-star absolute -top-2 -left-2 w-5 h-5 rounded-full bg-white border border-gray-200 text-gray-300 text-[8px] flex items-center justify-center shadow-sm hover:text-primary hover:border-primary" title="Jadikan foto utama">
-                                        <i class="fa-solid fa-star"></i>
-                                    </button>
-                                    <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
-                                        <button type="button" onclick="moveCard(this, -1)" class="w-5 h-5 rounded-md bg-white/90 text-gray-600 text-[9px] flex items-center justify-center shadow-sm hover:bg-primary hover:text-white">
-                                            <i class="fa-solid fa-chevron-left"></i>
-                                        </button>
-                                        <button type="button" onclick="moveCard(this, 1)" class="w-5 h-5 rounded-md bg-white/90 text-gray-600 text-[9px] flex items-center justify-center shadow-sm hover:bg-primary hover:text-white">
-                                            <i class="fa-solid fa-chevron-right"></i>
-                                        </button>
-                                        <button type="button" onclick="removeServerImage(this)" class="w-5 h-5 rounded-md bg-red-500 text-white text-[9px] flex items-center justify-center shadow-sm hover:bg-red-600">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5" id="preview-container">
+                                @foreach($product->images as $index => $image)
+                                    <div class="aspect-square rounded-xl border {{ $index === 0 ? 'border-primary ring-2 ring-primary/15' : 'border-gray-200' }} p-1 relative bg-white server-preview" id="server-img-{{ $image->id }}">
+                                        <img src="{{ asset($image->img_url) }}" alt="{{ $product->name }}" class="w-full h-full object-cover rounded-lg">
+                                        @if($index === 0)
+                                            <span class="absolute top-2 left-2 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase tracking-wider leading-tight border bg-amber-50/95 text-primary border-amber-200 backdrop-blur-sm">UTAMA</span>
+                                        @endif
+                                        <button type="button" onclick="removeImage({{ $image->id }}, this)" aria-label="Hapus foto" title="Hapus foto"
+                                            class="absolute top-2 right-2 w-6 h-6 rounded-lg bg-white/95 border border-red-200 text-red-600 hover:bg-red-600 hover:text-white inline-flex items-center justify-center text-[10px] transition-colors shadow-sm">
                                             <i class="fa-solid fa-xmark"></i>
                                         </button>
                                     </div>
-                                </div>
-                            @endforeach
+                                @endforeach
 
-                            <div onclick="document.getElementById('file-upload').click()" id="upload-button" class="w-24 h-24 rounded-xl border border-gray-100 bg-gray-50 flex flex-col items-center justify-center text-gray-300 hover:text-primary cursor-pointer border-dashed transition-all shrink-0">
-                                <i class="fa-solid fa-plus text-lg"></i>
-                                <span class="text-[8px] font-bold uppercase mt-1">Add Images</span>
+                                <button type="button" onclick="document.getElementById('file-upload').click()" id="upload-button"
+                                    class="aspect-square rounded-xl border-2 border-dashed border-gray-200 hover:border-primary bg-[#FAF8F6]/70 hover:bg-primary/5 flex flex-col items-center justify-center text-gray-400 hover:text-primary transition-colors cursor-pointer p-3 text-center">
+                                    <i class="fa-solid fa-cloud-arrow-up text-lg mb-1.5"></i>
+                                    <span class="text-xs font-semibold">Unggah Foto</span>
+                                    <span class="text-[11px] text-gray-400 mt-0.5">PNG / JPG</span>
+                                </button>
+                            </div>
+
+                            <p class="text-[11px] text-gray-400">Foto baru akan ditambahkan ke galeri setelah Anda menekan Simpan Perubahan. Klik ikon silang untuk menghapus foto lama.</p>
+                        </div>
+                    </div>
+
+                    <!-- KOLOM KANAN (4 KOLOM STICKY: HARGA, STOK & AKSI) -->
+                    <div class="col-span-12 lg:col-span-4 lg:sticky lg:top-24 space-y-6">
+
+                        <!-- Card: Harga & Stok -->
+                        <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-5">
+                            <div class="pb-4 border-b border-gray-100">
+                                <h3 class="text-sm font-bold text-gray-900">Harga &amp; Inventaris</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Atur harga jual dan ketersediaan stok.</p>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div class="space-y-1.5">
+                                    <label for="price_display" class="block text-xs font-semibold text-gray-700">Harga Produk</label>
+                                    <div class="relative">
+                                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">Rp</span>
+                                        <input id="price_display" type="text" inputmode="numeric" autocomplete="off" required value="{{ $formattedPrice }}" placeholder="150.000"
+                                            class="w-full h-10 bg-white border @error('price') border-red-500 @else border-gray-200 @enderror rounded-lg pl-10 pr-3.5 text-xs font-bold text-gray-900 tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors">
+                                        <input id="price" type="hidden" name="price" value="{{ $rawPrice }}">
+                                    </div>
+                                    <p class="text-[11px] text-gray-400">Minimal Rp 1, otomatis terformat dengan titik ribuan.</p>
+                                    @error('price')
+                                        <p class="text-red-500 text-xs font-medium mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <label for="stock" class="block text-xs font-semibold text-gray-700">Stok Tersedia</label>
+                                    <div class="relative">
+                                        <input id="stock" type="text" inputmode="numeric" autocomplete="off" name="stock" required value="{{ $rawStock }}" placeholder="10"
+                                            class="w-full h-10 bg-white border border-gray-200 rounded-lg pl-3.5 pr-12 text-xs font-bold text-gray-900 tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors">
+                                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-gray-400">unit</span>
+                                    </div>
+                                    <p class="text-[11px] text-gray-400">Minimal 1 unit.</p>
+                                </div>
                             </div>
                         </div>
 
-                        <p class="text-[10px] text-gray-400 font-medium">Klik bintang untuk menjadikan foto utama (cover). Panah mengatur urutan; ikon silang menghapus. Maksimal 8 foto, foto baru otomatis dikompres.</p>
-                        <p id="image-error" class="hidden text-xs font-semibold text-red-500"></p>
+                        <!-- Card: Simpan Perubahan -->
+                        <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-4">
+                            <div>
+                                <h3 class="text-sm font-bold text-gray-900">Simpan Perubahan</h3>
+                                <p class="text-xs text-gray-500 mt-1">Pastikan seluruh detail dan foto produk sudah sesuai sebelum menyimpan.</p>
+                            </div>
+
+                            <div class="space-y-2.5 pt-1">
+                                <button type="submit"
+                                    class="w-full h-10 bg-primary hover:bg-primary-dark text-white rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Simpan Perubahan</span>
+                                </button>
+                                <a href="{{ route('seller.products.index') }}"
+                                    class="w-full h-10 border border-gray-200 hover:border-primary hover:text-primary text-gray-600 rounded-lg text-xs font-semibold inline-flex items-center justify-center transition-colors">
+                                    Batal
+                                </a>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
-
-            <div class="h-24"></div>
-
-            <div id="fixed-bottom-bar" class="fixed bottom-0 left-64 right-0 bg-white border-t border-gray-100 px-8 py-4 flex justify-end items-center z-50 sidebar-transition">
-                <div class="flex items-center space-x-6">
-                    <a href="{{ route('seller.products.index') }}" class="text-[10px] font-bold text-gray-400 uppercase tracking-widest hover:text-gray-600 transition-colors">Cancel</a>
-                    <button type="submit" class="bg-primary text-white px-8 py-2.5 rounded-lg text-sm font-bold shadow-lg shadow-primary/30 hover:opacity-90 transition-all">
-                        Update & Save Product
-                    </button>
-                </div>
-            </div>
         </form>
+
+        @include('partials.footer')
     </main>
 
     <script>
-        // ====== MEDIA GALLERY MANAGER ======
-        const MAX_PHOTOS = 8;
-        const fileInput = document.getElementById('file-upload');
-        const mediaGrid = document.getElementById('media-grid');
-        const uploadButton = document.getElementById('upload-button');
-        const photoCounter = document.getElementById('photo-counter');
-        const imageError = document.getElementById('image-error');
-        const primaryTarget = document.getElementById('primary-target');
-        const orderContainer = document.getElementById('image-order-container');
-        const deletedContainer = document.getElementById('deleted-images-container');
-        const productForm = document.querySelector('form[enctype="multipart/form-data"]');
+        function removeImage(id, btn) {
+            if (confirm('Yakin ingin menghapus foto ini?')) {
+                const imgContainer = document.getElementById('server-img-' + id);
+                if (imgContainer) imgContainer.style.display = 'none';
 
-        let primaryCard = mediaGrid.querySelector('.media-card');
-
-        function allCards() {
-            return Array.from(mediaGrid.querySelectorAll('.media-card'));
-        }
-
-        function serverCards() {
-            return allCards().filter(card => card.dataset.kind === 'server');
-        }
-
-        function newCards() {
-            return allCards().filter(card => card.dataset.kind === 'new');
-        }
-
-        function showImageError(message) {
-            if (!message) {
-                imageError.textContent = '';
-                imageError.classList.add('hidden');
-                return;
-            }
-            imageError.textContent = message;
-            imageError.classList.remove('hidden');
-        }
-
-        function syncNewFiles() {
-            const dataTransfer = new DataTransfer();
-            newCards().forEach(card => {
-                if (card._file) {
-                    dataTransfer.items.add(card._file);
-                }
-            });
-            fileInput.files = dataTransfer.files;
-        }
-
-        function rebuildOrderInputs() {
-            orderContainer.innerHTML = '';
-
-            serverCards().forEach(card => {
+                const container = document.getElementById('deleted-images-container');
                 const input = document.createElement('input');
                 input.type = 'hidden';
-                input.name = 'image_order[]';
-                input.value = card.dataset.id;
-                orderContainer.appendChild(input);
-            });
-        }
-
-        function updateUI() {
-            const cards = allCards();
-            photoCounter.textContent = cards.length + ' / ' + MAX_PHOTOS + ' foto';
-
-            if (!primaryCard || !cards.includes(primaryCard)) {
-                primaryCard = cards[0] || null;
-            }
-
-            cards.forEach(card => {
-                const isPrimary = card === primaryCard;
-                const badge = card.querySelector('.main-badge');
-                const star = card.querySelector('.main-star');
-
-                card.classList.toggle('border-primary', isPrimary);
-                card.classList.toggle('border-gray-200', !isPrimary);
-
-                if (badge) {
-                    badge.classList.toggle('hidden', !isPrimary);
-                }
-
-                if (star) {
-                    star.classList.toggle('text-primary', isPrimary);
-                    star.classList.toggle('border-primary', isPrimary);
-                    star.classList.toggle('text-gray-300', !isPrimary);
-                    star.classList.toggle('border-gray-200', !isPrimary);
-                }
-            });
-
-            syncNewFiles();
-            rebuildOrderInputs();
-
-            if (primaryCard) {
-                if (primaryCard.dataset.kind === 'server') {
-                    primaryTarget.value = 'img:' + primaryCard.dataset.id;
-                } else {
-                    primaryTarget.value = 'new:' + newCards().indexOf(primaryCard);
-                }
-            } else {
-                primaryTarget.value = '';
+                input.name = 'delete_images[]';
+                input.value = id;
+                container.appendChild(input);
             }
         }
 
-        function moveCard(button, direction) {
-            const card = button.closest('.media-card');
-            const siblings = allCards();
-            const index = siblings.indexOf(card);
-            const target = siblings[index + direction];
+        function previewImages(event) {
+            const input = event.target;
+            const container = document.getElementById('preview-container');
+            const uploadBtn = document.getElementById('upload-button');
 
-            if (!card || !target) {
-                return;
+            container.querySelectorAll('div.new-preview').forEach(el => el.remove());
+
+            if (input.files && input.files.length > 0) {
+                const hasMainBadge = Array.from(container.querySelectorAll('.server-preview'))
+                    .some(el => el.style.display !== 'none' && el.innerHTML.includes('UTAMA'));
+
+                Array.from(input.files).forEach((file, index) => {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const div = document.createElement('div');
+                        const isMain = !hasMainBadge && index === 0;
+
+                        div.className = `aspect-square rounded-xl border ${isMain ? 'border-primary ring-2 ring-primary/15' : 'border-gray-200'} p-1 relative bg-white new-preview`;
+
+                        const img = document.createElement('img');
+                        img.src = e.target.result;
+                        img.className = 'w-full h-full object-cover rounded-lg';
+                        div.appendChild(img);
+
+                        if (isMain) {
+                            const badge = document.createElement('span');
+                            badge.className = 'absolute top-2 left-2 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase tracking-wider leading-tight border bg-amber-50/95 text-primary border-amber-200 backdrop-blur-sm';
+                            badge.innerText = 'UTAMA';
+                            div.appendChild(badge);
+                        }
+
+                        container.insertBefore(div, uploadBtn);
+                    };
+                    reader.readAsDataURL(file);
+                });
             }
-
-            if (direction < 0) {
-                mediaGrid.insertBefore(card, target);
-            } else {
-                mediaGrid.insertBefore(target, card);
-            }
-
-            showImageError('');
-            updateUI();
         }
 
-        function setPrimary(button) {
-            primaryCard = button.closest('.media-card');
-            mediaGrid.insertBefore(primaryCard, mediaGrid.firstElementChild);
-            showImageError('');
-            updateUI();
-        }
+        (function() {
+            const priceDisplay = document.getElementById('price_display');
+            const priceHidden = document.getElementById('price');
+            const stockInput = document.getElementById('stock');
 
-        function removeServerImage(button) {
-            const card = button.closest('.media-card');
-
-            if (!card) {
-                return;
+            function formatRibuan(digits) {
+                return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
             }
 
-            if (allCards().length <= 1) {
-                showImageError('Produk harus memiliki minimal satu foto.');
-                return;
+            if (priceDisplay && priceHidden) {
+                priceDisplay.addEventListener('input', function() {
+                    const digits = this.value.replace(/\D/g, '').replace(/^0+/, '');
+                    priceHidden.value = digits;
+                    this.value = digits ? formatRibuan(digits) : '';
+                    this.setCustomValidity('');
+                });
             }
 
-            if (!confirm('Hapus foto ini dari galeri?')) {
-                return;
+            if (stockInput) {
+                stockInput.addEventListener('input', function() {
+                    const digits = this.value.replace(/\D/g, '').replace(/^0+/, '');
+                    this.value = digits;
+                    this.setCustomValidity('');
+                });
             }
 
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = 'delete_images[]';
-            input.value = card.dataset.id;
-            deletedContainer.appendChild(input);
-
-            if (primaryCard === card) {
-                primaryCard = null;
-            }
-
-            card.remove();
-            showImageError('');
-            updateUI();
-        }
-
-        function removeNewImage(button) {
-            const card = button.closest('.media-card');
-
-            if (!card) {
-                return;
-            }
-
-            if (primaryCard === card) {
-                primaryCard = null;
-            }
-
-            card.remove();
-            showImageError('');
-            updateUI();
-        }
-
-        function loadImageElement(file) {
-            return new Promise((resolve, reject) => {
-                const url = URL.createObjectURL(file);
-                const img = new Image();
-                img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image-load-failed')); };
-                img.src = url;
-            });
-        }
-
-        async function compressImage(file) {
-            const targetSize = 700 * 1024;
-            const needsCompression = file.size > targetSize || /image\/png/i.test(file.type);
-
-            if (!needsCompression) {
-                return file;
-            }
-
-            try {
-                const image = await loadImageElement(file);
-                let maxDimension = 1600;
-                let quality = 0.82;
-                let blob = null;
-
-                for (let attempt = 0; attempt < 4; attempt++) {
-                    const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
-                    const width = Math.max(1, Math.round(image.width * scale));
-                    const height = Math.max(1, Math.round(image.height * scale));
-
-                    const canvas = document.createElement('canvas');
-                    canvas.width = width;
-                    canvas.height = height;
-
-                    const ctx = canvas.getContext('2d');
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fillRect(0, 0, width, height);
-                    ctx.drawImage(image, 0, 0, width, height);
-
-                    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-
-                    if (blob && blob.size <= targetSize) {
-                        break;
+            const form = priceHidden?.closest('form');
+            if (form) {
+                form.addEventListener('submit', function(e) {
+                    const pVal = parseInt(priceHidden?.value || '0', 10);
+                    const sVal = parseInt(stockInput?.value || '0', 10);
+                    if (!pVal || pVal < 1) {
+                        e.preventDefault();
+                        priceDisplay.setCustomValidity('Harga produk minimal Rp 1.');
+                        priceDisplay.reportValidity();
+                        return;
                     }
-
-                    quality = Math.max(0.55, quality - 0.1);
-
-                    if (attempt >= 2) {
-                        maxDimension = 1200;
+                    if (!sVal || sVal < 1) {
+                        e.preventDefault();
+                        stockInput.setCustomValidity('Stok tersedia minimal 1 unit.');
+                        stockInput.reportValidity();
                     }
-                }
-
-                if (!blob || blob.size >= file.size) {
-                    return file;
-                }
-
-                const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
-
-                return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() });
-            } catch (error) {
-                return file;
+                });
             }
-        }
+        })();
 
-        function createPreviewCard(file) {
-            const card = document.createElement('div');
-            card.className = 'media-card w-24 h-24 rounded-xl border-2 border-gray-200 p-1 relative shrink-0 bg-white';
-            card.dataset.kind = 'new';
-            card._file = file;
-
-            const img = document.createElement('img');
-            img.src = URL.createObjectURL(file);
-            img.className = 'w-full h-full object-cover rounded-lg';
-            img.onload = () => URL.revokeObjectURL(img.src);
-            card.appendChild(img);
-
-            const badge = document.createElement('span');
-            badge.className = 'main-badge absolute top-1.5 right-1.5 bg-primary text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md shadow-sm hidden';
-            badge.textContent = 'MAIN';
-            card.appendChild(badge);
-
-            const star = document.createElement('button');
-            star.type = 'button';
-            star.className = 'main-star absolute -top-2 -left-2 w-5 h-5 rounded-full bg-white border border-gray-200 text-gray-300 text-[8px] flex items-center justify-center shadow-sm hover:text-primary hover:border-primary';
-            star.title = 'Jadikan foto utama';
-            star.innerHTML = '<i class="fa-solid fa-star"></i>';
-            star.addEventListener('click', () => setPrimary(star));
-            card.appendChild(star);
-
-            const controls = document.createElement('div');
-            controls.className = 'absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1';
-
-            const left = document.createElement('button');
-            left.type = 'button';
-            left.className = 'w-5 h-5 rounded-md bg-white/90 text-gray-600 text-[9px] flex items-center justify-center shadow-sm hover:bg-primary hover:text-white';
-            left.innerHTML = '<i class="fa-solid fa-chevron-left"></i>';
-            left.addEventListener('click', () => moveCard(left, -1));
-
-            const right = document.createElement('button');
-            right.type = 'button';
-            right.className = 'w-5 h-5 rounded-md bg-white/90 text-gray-600 text-[9px] flex items-center justify-center shadow-sm hover:bg-primary hover:text-white';
-            right.innerHTML = '<i class="fa-solid fa-chevron-right"></i>';
-            right.addEventListener('click', () => moveCard(right, 1));
-
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'w-5 h-5 rounded-md bg-red-500 text-white text-[9px] flex items-center justify-center shadow-sm hover:bg-red-600';
-            remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-            remove.addEventListener('click', () => removeNewImage(remove));
-
-            controls.appendChild(left);
-            controls.appendChild(right);
-            controls.appendChild(remove);
-            card.appendChild(controls);
-
-            return card;
-        }
-
-        async function addFiles(fileList) {
-            const incoming = Array.from(fileList || []);
-
-            if (!incoming.length) {
-                return;
+        (function() {
+            const toggleBtn = document.getElementById("toggle-sidebar");
+            const sidebar = document.getElementById("sidebar");
+            const main = document.getElementById("main-content");
+            if (toggleBtn && !toggleBtn.dataset.sellerSidebarBound) {
+                toggleBtn.dataset.sellerSidebarBound = "1";
+                toggleBtn.addEventListener("click", function(e) {
+                    e.stopImmediatePropagation();
+                    if (window.innerWidth < 768) {
+                        sidebar?.classList.toggle("sidebar-open");
+                    } else {
+                        sidebar?.classList.toggle("sidebar-hidden");
+                        main?.classList.toggle("main-expanded");
+                    }
+                }, true);
             }
-
-            showImageError('');
-
-            for (const file of incoming) {
-                if (allCards().length >= MAX_PHOTOS) {
-                    showImageError('Maksimal ' + MAX_PHOTOS + ' foto untuk setiap produk.');
-                    break;
+            main?.addEventListener("click", function(e) {
+                if (window.innerWidth < 768 && sidebar?.classList.contains("sidebar-open") && !e.target.closest("#toggle-sidebar")) {
+                    sidebar.classList.remove("sidebar-open");
                 }
-
-                if (!file.type.startsWith('image/')) {
-                    showImageError('Hanya file gambar (JPG, PNG, WEBP) yang diperbolehkan.');
-                    continue;
-                }
-
-                const optimized = await compressImage(file);
-                const card = createPreviewCard(optimized);
-                mediaGrid.insertBefore(card, uploadButton);
-
-                if (!primaryCard) {
-                    primaryCard = card;
-                }
-            }
-
-            updateUI();
-        }
-
-        document.getElementById('upload-button').addEventListener('click', () => fileInput.click());
-        fileInput.addEventListener('change', event => addFiles(event.target.files));
-
-        if (productForm) {
-            productForm.addEventListener('submit', event => {
-                if (!allCards().length) {
-                    event.preventDefault();
-                    showImageError('Minimal satu foto produk wajib diunggah.');
-                    mediaGrid.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    return;
-                }
-
-                updateUI();
             });
-        }
-
-        updateUI();
-
-        const btn = document.getElementById('toggle-sidebar');
-        const sidebar = document.getElementById('sidebar');
-        const main = document.getElementById('main-content');
-        const bottomBar = document.getElementById('fixed-bottom-bar');
-        
-        btn.addEventListener('click', () => { 
-            sidebar.classList.toggle('sidebar-hidden'); 
-            main.classList.toggle('main-expanded'); 
-            if(bottomBar) bottomBar.classList.toggle('main-expanded');
-        });
+        })();
     </script>
 </body>
 </html>

@@ -178,7 +178,9 @@ $groupedByDesigner = $portfolios->groupBy(fn($p) => $p->designer_id ?? 0);
                             @foreach ($designerPortfolios as $p)
                             @php
                                 $sl = strtolower($p->status);
-                                $imgUrl = storage_url($p->image_url, 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=600');
+                                $imgUrl = $p->image_url
+                                    ? storage_url($p->image_url)
+                                    : 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=600';
                                 $statusCls = match($sl) {
                                     'pending' => 'bg-amber-50 text-amber-600 border-amber-200',
                                     'approved' => 'bg-green-50 text-green-600 border-green-200',
@@ -224,7 +226,7 @@ $groupedByDesigner = $portfolios->groupBy(fn($p) => $p->designer_id ?? 0);
                                     {{ $p->created_at->diffForHumans() }}
                                 </td>
                                 <td class="py-3.5 px-6">
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-widest border {{ $statusCls }}">
+                                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap {{ $statusCls }}">
                                         {{ $sl === 'approved' ? 'PUBLISHED' : strtoupper($p->status) }}
                                     </span>
                                 </td>

@@ -149,8 +149,8 @@ $stats_view = [
                             <span class="font-semibold text-gray-600">{{ $u->created_at->format('d M Y') }}</span>
                         </td>
                         <td class="py-3.5 px-6">
-                            <span class="inline-flex items-center gap-1.5 text-[10px] font-black text-green-600 uppercase tracking-widest">
-                                <span class="w-1.5 h-1.5 rounded-full bg-green-600"></span> Active
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border bg-green-50 text-green-600 border-green-200 whitespace-nowrap">
+                                ACTIVE
                             </span>
                         </td>
                         <td class="py-3.5 px-6">

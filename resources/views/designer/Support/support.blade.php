@@ -1,209 +1,506 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Decor Designer - Support Center</title>
+    <title>DECOR Designer - Pusat Bantuan</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#B5733A',
+                        'primary-dark': '#8A5229',
+                        secondary: '#E3DCD6',
+                        walnut: '#2B1C13',
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        heading: ['"Poppins"', 'sans-serif'],
+                    },
+                    letterSpacing: {
+                        tight: '-0.02em',
+                    }
+                }
+            }
+        }
+    </script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { background-color: #F8F6F4; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap');
+        html { scroll-behavior: smooth; }
+        body { background-color: #F8F6F4; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; color: #1F2937; }
+        h1, h2, h3, h4, h5, h6, .font-heading, .hero-banner-text { font-family: 'Poppins', sans-serif; letter-spacing: -0.02em; }
+        p, label, input, select, textarea, table, td, th { font-family: 'Plus Jakarta Sans', sans-serif; }
+        p { line-height: 1.6; }
+        a.bg-primary, button.bg-primary, button[type="submit"]:not(.btn-plain), .cta-button, .btn-primary { font-family: 'Poppins', sans-serif; letter-spacing: -0.02em; }
         .bg-primary { background-color: #B5733A; }
         .text-primary { color: #B5733A; }
         .active-link { background-color: rgba(181, 115, 58, 0.1); color: #B5733A; border-right: 4px solid #B5733A; }
-        .sidebar-transition { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
-        .sidebar-closed { transform: translateX(-100%); }
-        .main-full { margin-left: 0 !important; }
-        ::-webkit-scrollbar { width: 5px; }
-        ::-webkit-scrollbar-thumb { background: #B5733A; border-radius: 10px; }
+        .sidebar-transition { transition: transform 0.3s ease-in-out, margin 0.3s ease-in-out; }
+        @media (max-width: 767px) {
+            #sidebar { transform: translateX(-100%); }
+            #sidebar.sidebar-open { transform: translateX(0); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); }
+            #main-content { margin-left: 0 !important; }
+        }
+        @media (min-width: 768px) {
+            #sidebar.sidebar-hidden, #sidebar.sidebar-closed { transform: translateX(-100%); }
+            #main-content.main-expanded, #main-content.main-full { margin-left: 0 !important; }
+        }
+
+        @keyframes kenBurnsSlow {
+            0% { transform: scale(1) translate3d(0, 0, 0); }
+            50% { transform: scale(1.07) translate3d(-1.5%, -1%, 0); }
+            100% { transform: scale(1) translate3d(0, 0, 0); }
+        }
+        .ken-burns { animation: kenBurnsSlow 22s ease-in-out infinite; }
+
+        @keyframes shimmerSweep {
+            0% { transform: translateX(-120%) skewX(-18deg); }
+            100% { transform: translateX(240%) skewX(-18deg); }
+        }
+        .btn-shimmer { position: relative; overflow: hidden; }
+        .btn-shimmer::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            width: 45%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+            transform: translateX(-120%) skewX(-18deg);
+        }
+        .btn-shimmer:hover::after { animation: shimmerSweep 0.75s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        .scroll-reveal {
+            opacity: 0;
+            transform: translateY(18px);
+            transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .scroll-reveal.is-visible { opacity: 1; transform: translateY(0); }
+
+        .hover-lift {
+            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease;
+        }
+        .hover-lift:hover { transform: translateY(-4px); }
+
+        .faq-content {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .faq-item.is-open .faq-content { grid-template-rows: 1fr; }
+        .faq-inner { overflow: hidden; }
+        .faq-icon { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+        .faq-item.is-open .faq-icon { transform: rotate(45deg); }
+
+        .tab-slider { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        @keyframes inputFlash {
+            0% { box-shadow: 0 0 0 0 rgba(181, 115, 58, 0.35); border-color: #B5733A; }
+            100% { box-shadow: 0 0 0 8px rgba(181, 115, 58, 0); }
+        }
+        .input-flash { animation: inputFlash 0.55s ease-out; }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ken-burns, .btn-shimmer::after, .input-flash { animation: none !important; }
+            .scroll-reveal { opacity: 1; transform: none; transition: none; }
+            .hover-lift, .hover-lift:hover, .faq-content, .faq-icon, .tab-slider { transition: none; transform: none; }
+        }
     </style>
 </head>
-<body class="text-gray-800 flex h-screen">
+<body class="text-gray-800 bg-[#F8F6F4]">
 
     @include('designer.partials.sidebar')
 
-    <!-- MAIN AREA -->
-    <div id="main-content" class="flex-1 flex flex-col min-w-0 overflow-hidden ml-64 sidebar-transition">
-        
-        <!-- HEADER (CONSISTENT LUXURY) -->
-        <header class="h-16 bg-primary flex items-center justify-between px-8 sticky top-0 z-40 shadow-sm text-white">
-            <div class="flex items-center">
-                <i onclick="toggleSidebar()" class="fa-solid fa-bars-staggered text-xl mr-4 cursor-pointer hover:scale-110 transition-transform"></i>
-                <h2 class="font-black text-[10px] uppercase tracking-[0.3em] leading-none">Support Center</h2>
-            </div>
-            <div class="flex items-center space-x-6">
-                <i class="fa-regular fa-bell text-xl"></i>
-                <div class="flex items-center space-x-3 bg-white/10 px-3 py-1.5 rounded-xl border border-white/20">
-                    <span class="text-[10px] font-black uppercase tracking-widest">Elena Vance</span>
-                    <div class="w-8 h-8 rounded-lg bg-white text-primary flex items-center justify-center font-bold text-xs">EV</div>
-                </div>
-            </div>
-        </header>
+    @php
+        $supports = \App\Models\Support::where('user_id', Auth::id())->latest()->get();
+        $quickTopics = [
+            'Validasi Portofolio Pending',
+            'Kendala Konsultasi Klien',
+            'Progres Produksi Mitra',
+            'Pengaturan Studio & Rekening',
+        ];
+        $faqs = [
+            [
+                'q' => 'Berapa lama proses validasi portofolio baru oleh Admin?',
+                'a' => 'Tim kurasi DECOR meninjau portofolio baru dalam 1x24 jam hari kerja. Pastikan gambar beresolusi baik serta informasi gaya & kategori terisi lengkap.'
+            ],
+            [
+                'q' => 'Bagaimana alur pemesanan furnitur kustom ke Mitra Produksi?',
+                'a' => 'Buka menu Mitra Produksi, pilih workshop sesuai kebutuhan, kirim detail spesifikasi proyek, lalu pantau penawaran harga hingga progres produksi secara transparan.'
+            ],
+            [
+                'q' => 'Bagaimana cara memperbarui rekening tujuan pembayaran jasa desain?',
+                'a' => 'Masuk ke menu Settings, lengkapi Nama Bank dan Nomor Rekening studio Anda, lalu klik Simpan Perubahan.'
+            ],
+            [
+                'q' => 'Bagaimana jika klien meminta revisi di tengah proyek konsultasi?',
+                'a' => 'Anda dapat membuka workspace konsultasi terkait di menu Konsultasi untuk melihat catatan revisi dan mengunggah pembaruan desain secara langsung.'
+            ],
+        ];
+    @endphp
 
-        <main class="flex-1 overflow-y-auto p-12 space-y-12 custom-scroll pb-24">
-            
-            <!-- TITLE & SEARCH AREA -->
-            <div class="flex flex-col md:flex-row justify-between items-end gap-6">
-                <div class="max-w-xl">
-                    <h2 class="text-5xl font-black text-gray-800 tracking-tight italic">Designer Support</h2>
-                    <p class="text-sm text-gray-400 mt-4 font-medium leading-relaxed">How can we help you today? Our specialized support team is here to ensure your studio remains exceptional.</p>
-                </div>
-                
-                <!-- NEW: Kiyowo Search Bar (Consistent with other pages) -->
-                <div class="relative group">
-                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-primary transition-colors text-xs"></i>
-                    <input type="text" id="searchInput" placeholder="Search support options..." class="bg-white border-none rounded-2xl py-3.5 pl-10 pr-6 text-[10px] font-bold text-gray-900 focus:ring-2 focus:ring-primary/20 outline-none w-64 shadow-sm transition-all">
-                </div>
-            </div>
+    <main id="main-content" class="flex-1 flex flex-col ml-0 md:ml-64 sidebar-transition min-h-screen">
+        @include('designer.partials.header', ['title' => 'Pusat Bantuan'])
 
-            <!-- GRID CARDS -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8" id="cardsContainer">
-                <div class="support-card bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-6 hover:shadow-xl transition-all duration-500">
-                    <div class="w-12 h-12 bg-gray-50 rounded-2xl flex items-center justify-center text-primary"><i class="fa-solid fa-book-open"></i></div>
-                    <div>
-                        <h3 class="text-xl font-black text-gray-800 uppercase tracking-tight">Help Center</h3>
-                        <p class="text-[11px] text-gray-400 font-bold leading-relaxed mt-4">Browse our curated guides on project management and design standards.</p>
+        <div class="p-4 sm:p-6 lg:p-8 flex-1 max-w-7xl w-full space-y-6">
+
+            <!-- ZONA 1: CINEMATIC WARM HERO STAGE -->
+            <section id="conciergeHero" class="scroll-reveal is-visible relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#342217] via-[#261810] to-[#1A100B] text-white shadow-lg border border-[#4A3222]/40">
+                <div class="absolute inset-y-0 right-0 w-full lg:w-3/5 overflow-hidden pointer-events-none">
+                    <img src="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?q=80&w=1400&auto=format&fit=crop"
+                        alt="Studio Desain Interior DECOR"
+                        class="w-full h-full object-cover opacity-45 ken-burns">
+                    <div class="absolute inset-0 bg-gradient-to-r from-[#261810] via-[#261810]/85 to-transparent"></div>
+                    <div class="absolute inset-0 bg-gradient-to-t from-[#1A100B]/80 via-transparent to-transparent"></div>
+                </div>
+
+                <div id="heroSpotlight" class="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300"
+                    style="background: radial-gradient(460px circle at 50% 50%, rgba(181, 115, 58, 0.24), transparent 65%);"></div>
+
+                <div class="relative z-10 p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+                    <div class="lg:col-span-7 space-y-4">
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-[#E8B88A]">Pusat Bantuan Desainer DECOR</p>
+                        <h1 class="text-2xl sm:text-3xl lg:text-[34px] font-bold tracking-tight leading-[1.15] text-white">
+                            Dukungan Prioritas untuk Setiap Proyek Desain Anda
+                        </h1>
+                        <p class="text-xs sm:text-sm text-[#E3DCD6]/85 max-w-xl leading-relaxed">
+                            Dari validasi portofolio, pengelolaan konsultasi klien, hingga kolaborasi mitra produksi—tim admin DECOR siap mendampingi Anda.
+                        </p>
+
+                        <div class="flex flex-wrap items-center gap-3 pt-2">
+                            <a href="{{ route('designer.support.chat') }}"
+                                class="btn-shimmer group h-11 px-5 bg-primary hover:bg-[#C68246] text-white rounded-xl text-xs font-bold inline-flex items-center gap-2.5 shadow-lg shadow-black/20 transition-colors">
+                                <i class="fa-solid fa-headset"></i>
+                                <span>Chat Langsung Admin</span>
+                                <i class="fa-solid fa-arrow-right text-[10px] transition-transform duration-200 group-hover:translate-x-1"></i>
+                            </a>
+                            <a href="#supportWorkspace" onclick="document.getElementById('subject')?.focus()"
+                                class="h-11 px-5 bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/20 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors">
+                                <i class="fa-regular fa-pen-to-square"></i>
+                                <span>Tulis Laporan Kendala</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-5 flex lg:justify-end">
+                        <div class="w-full sm:w-auto lg:w-full max-w-xs bg-white/10 backdrop-blur-md border border-white/15 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+                            <div class="flex items-center justify-between gap-4 pb-3 border-b border-white/15">
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-[#E8B88A]">Estimasi Respon</p>
+                                    <p class="text-lg font-bold text-white leading-tight mt-0.5 tabular-nums">&lt; 2 Jam Kerja</p>
+                                </div>
+                                <div class="w-10 h-10 rounded-xl bg-primary/25 border border-[#E8B88A]/30 text-[#E8B88A] flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-bolt text-sm"></i>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between text-xs text-[#F5EDE6]/85">
+                                <span class="inline-flex items-center gap-1.5"><i class="fa-regular fa-clock text-[#E8B88A]"></i> Senin – Sabtu</span>
+                                <span class="font-semibold text-white tabular-nums">08:00 – 20:00 WIB</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
+            </section>
 
-                <div class="support-card bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-6 hover:shadow-xl transition-all duration-500">
-                    <div class="w-12 h-12 bg-gray-50 rounded-2xl flex items-center justify-center text-primary"><i class="fa-solid fa-envelope"></i></div>
-                    <div>
-                        <h3 class="text-xl font-black text-gray-800 uppercase tracking-tight">Contact Us</h3>
-                        <p class="text-[11px] text-gray-400 font-bold leading-relaxed mt-4">Submit a formal inquiry regarding your partnership or payment fulfillment.</p>
+            <!-- ZONA 2: INTERACTIVE SPLIT WORKSPACE -->
+            <section id="supportWorkspace" class="scroll-reveal grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Kiri (7 kolom): Form Kirim Laporan + Quick-Topic Chips -->
+                <div class="lg:col-span-7 bg-white p-6 sm:p-7 rounded-2xl border border-gray-100 shadow-sm space-y-5">
+                    <div class="pb-4 border-b border-gray-100">
+                        <h2 class="text-base font-bold text-gray-900">Kirim Laporan Kendala</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">Pilih topik cepat di bawah atau tulis langsung kendala Anda.</p>
                     </div>
-                </div>
 
-                <div class="support-card bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-6 hover:shadow-xl transition-all duration-500">
-                    <div class="w-12 h-12 bg-gray-50 rounded-2xl flex items-center justify-center text-primary"><i class="fa-solid fa-comments"></i></div>
-                    <div>
-                        <h3 class="text-xl font-black text-gray-800 uppercase tracking-tight">Live Chat</h3>
-                        <p class="text-[11px] text-gray-400 font-bold leading-relaxed mt-4">Connect instantly with a dedicated Designer Success Manager for real-time help.</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- COMPLAINT FORM -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <div class="bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-6">
-                    <h3 class="text-2xl font-black text-gray-800 italic uppercase">Kirim Komplain</h3>
-                    
                     @if(session('success'))
-                        <div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-xl relative" role="alert">
-                            <span class="block sm:inline">{{ session('success') }}</span>
+                        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-xl text-xs font-semibold flex items-center gap-2.5" role="alert">
+                            <i class="fa-solid fa-circle-check text-sm"></i>
+                            <span>{{ session('success') }}</span>
                         </div>
                     @endif
 
+                    <div class="space-y-2">
+                        <p class="text-[11px] font-semibold text-gray-500">Topik Cepat:</p>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach($quickTopics as $topic)
+                                <button type="button" data-topic="{{ $topic }}"
+                                    class="quick-topic-btn px-3 py-1.5 rounded-lg border border-gray-200 bg-[#FAF8F6] hover:border-primary hover:bg-[#FAF1E8] hover:text-primary text-xs font-medium text-gray-600 transition-colors cursor-pointer">
+                                    {{ $topic }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
                     <form action="{{ route('designer.support.submit') }}" method="POST" class="space-y-4">
                         @csrf
-                        <div>
-                            <label class="text-[10px] font-black uppercase tracking-widest text-gray-400">Subjek <span class="text-red-500">*</span></label>
-                            <input type="text" name="subject" required value="{{ old('subject') }}" class="w-full bg-gray-50 @error('subject') border border-red-500 @else border-none @enderror rounded-xl py-3 px-4 text-xs font-bold outline-none focus:ring-2 focus:ring-primary/20 transition-all mt-1" placeholder="Contoh: Masalah Pembayaran">
-                            @error('subject') <p class="text-[10px] text-red-500 font-bold mt-2"><i class="fa-solid fa-circle-exclamation mr-1"></i> {{ $message }}</p> @enderror
+                        <div class="space-y-1.5">
+                            <label for="subject" class="block text-xs font-semibold text-gray-700">Subjek Kendala</label>
+                            <input id="subject" type="text" name="subject" required value="{{ old('subject') }}"
+                                placeholder="Contoh: Kendala validasi portofolio atau konsultasi"
+                                class="w-full h-11 bg-white border @error('subject') border-red-500 @else border-gray-200 @enderror rounded-xl px-4 text-xs font-medium text-gray-800 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors">
+                            @error('subject')
+                                <p class="text-red-500 text-xs font-medium mt-1"><i class="fa-solid fa-circle-exclamation mr-1"></i> {{ $message }}</p>
+                            @enderror
                         </div>
-                        <div>
-                            <label class="text-[10px] font-black uppercase tracking-widest text-gray-400">Pesan Detail <span class="text-red-500">*</span></label>
-                            <textarea name="message" rows="4" class="w-full bg-gray-50 @error('message') border border-red-500 @else border-none @enderror rounded-xl py-3 px-4 text-xs font-bold outline-none focus:ring-2 focus:ring-primary/20 transition-all mt-1" placeholder="Jelaskan kendala Anda...">{{ old('message') }}</textarea>
-                            @error('message') <p class="text-[10px] text-red-500 font-bold mt-2"><i class="fa-solid fa-circle-exclamation mr-1"></i> {{ $message }}</p> @enderror
+
+                        <div class="space-y-1.5">
+                            <label for="message" class="block text-xs font-semibold text-gray-700">Detail Pesan</label>
+                            <textarea id="message" name="message" rows="5"
+                                placeholder="Jelaskan kronologi kendala, nomor konsultasi/proyek (jika ada), dan bantuan yang Anda butuhkan..."
+                                class="w-full bg-white border @error('message') border-red-500 @else border-gray-200 @enderror rounded-xl p-4 text-xs font-medium text-gray-700 leading-relaxed focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors">{{ old('message') }}</textarea>
+                            @error('message')
+                                <p class="text-red-500 text-xs font-medium mt-1"><i class="fa-solid fa-circle-exclamation mr-1"></i> {{ $message }}</p>
+                            @enderror
                         </div>
-                        <button type="submit" class="bg-primary text-white px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-lg shadow-primary/20">
-                            Kirim Sekarang
-                        </button>
+
+                        <div class="pt-1 flex flex-wrap items-center justify-between gap-3">
+                            <p class="text-[11px] text-gray-400">Tiket akan langsung masuk ke antrean Admin DECOR.</p>
+                            <button type="submit"
+                                class="group btn-shimmer h-10 px-6 bg-primary hover:bg-primary-dark text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-sm">
+                                <span>Kirim Laporan</span>
+                                <i class="fa-solid fa-paper-plane text-[11px] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"></i>
+                            </button>
+                        </div>
                     </form>
                 </div>
 
-                <div class="bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm overflow-hidden flex flex-col">
-                    <h3 class="text-2xl font-black text-gray-800 italic uppercase mb-6">Riwayat Komplain</h3>
-                    <div class="flex-1 overflow-y-auto space-y-4 pr-2 custom-scroll">
-                        @php
-                            $supports = \App\Models\Support::where('user_id', Auth::id())->latest()->get();
-                        @endphp
+                <!-- Kanan (5 kolom): Sliding Tab Switcher -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
+                    <div class="p-4 border-b border-gray-100">
+                        <div class="relative grid grid-cols-2 p-1 rounded-xl bg-[#F5F1ED]" id="panelTabs">
+                            <div id="tabSlider" class="tab-slider absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] bg-white rounded-lg shadow-sm border border-gray-200/60 pointer-events-none"></div>
+                            <button type="button" data-panel="history"
+                                class="panel-tab-btn relative z-10 h-9 text-xs font-bold text-gray-900 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                                <span>Riwayat Laporan</span>
+                                <span class="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold tabular-nums">{{ $supports->count() }}</span>
+                            </button>
+                            <button type="button" data-panel="faq"
+                                class="panel-tab-btn relative z-10 h-9 text-xs font-semibold text-gray-500 hover:text-gray-800 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                                <span>FAQ Cepat</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="panel-history" class="p-5 space-y-3.5 max-h-[430px] overflow-y-auto">
                         @forelse($supports as $s)
-                        <div class="p-6 rounded-2xl border border-gray-50 bg-gray-50/50">
-                            <div class="flex justify-between items-start mb-2">
-                                <h4 class="text-xs font-black uppercase tracking-tight text-gray-800">{{ $s->subject }}</h4>
-                                <span class="text-[8px] font-black uppercase px-2 py-1 rounded bg-{{ $s->status === 'pending' ? 'yellow-100 text-yellow-700' : ($s->status === 'replied' ? 'blue-100 text-blue-700' : 'green-100 text-green-700') }}">
-                                    {{ $s->status }}
-                                </span>
+                            @php
+                                $sBadge = match($s->status) {
+                                    'resolved' => ['label' => 'SELESAI', 'class' => 'bg-green-50 text-green-600 border-green-200'],
+                                    'replied' => ['label' => 'DIBALAS', 'class' => 'bg-blue-50 text-blue-600 border-blue-200'],
+                                    default => ['label' => 'MENUNGGU', 'class' => 'bg-amber-50 text-amber-600 border-amber-200'],
+                                };
+                            @endphp
+                            <div class="p-4 rounded-xl border border-gray-100 bg-[#FAF8F6]/70 hover:border-primary/30 transition-colors space-y-2">
+                                <div class="flex items-start justify-between gap-2.5">
+                                    <div class="min-w-0">
+                                        <h4 class="text-xs font-bold text-gray-900 leading-snug">{{ $s->subject }}</h4>
+                                        <p class="text-[11px] text-gray-400 mt-0.5">{{ $s->created_at->locale('id')->diffForHumans() }}</p>
+                                    </div>
+                                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap shrink-0 {{ $sBadge['class'] }}">
+                                        {{ $sBadge['label'] }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-gray-600 leading-relaxed">{{ $s->message }}</p>
+                                @if($s->admin_reply)
+                                    <div class="mt-2 p-3 rounded-lg bg-white border-l-4 border-primary border border-gray-100">
+                                        <p class="text-[10px] font-bold uppercase tracking-wider text-primary mb-0.5">Balasan Admin</p>
+                                        <p class="text-xs text-gray-700 leading-relaxed">{{ $s->admin_reply }}</p>
+                                    </div>
+                                @endif
                             </div>
-                            <p class="text-[10px] text-gray-500 font-medium mb-3">{{ $s->message }}</p>
-                            @if($s->admin_reply)
-                            <div class="mt-3 p-4 rounded-xl bg-primary/5 border-l-4 border-primary">
-                                <p class="text-[9px] font-black uppercase text-primary mb-1">Admin Reply:</p>
-                                <p class="text-[10px] text-gray-600 font-bold italic">{{ $s->admin_reply }}</p>
-                            </div>
-                            @endif
-                            <div class="mt-2 text-[8px] text-gray-400 font-bold uppercase">{{ $s->created_at->diffForHumans() }}</div>
-                        </div>
                         @empty
-                        <div class="text-center py-10">
-                            <i class="fa-solid fa-inbox text-3xl text-gray-200 mb-4 block"></i>
-                            <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Belum ada riwayat</p>
-                        </div>
+                            <div class="py-12 text-center rounded-xl border border-dashed border-gray-200 bg-gray-50/50 px-4">
+                                <div class="w-11 h-11 rounded-xl bg-white border border-gray-100 text-gray-300 flex items-center justify-center mx-auto mb-3 shadow-sm">
+                                    <i class="fa-solid fa-inbox text-base"></i>
+                                </div>
+                                <p class="text-xs font-bold text-gray-700">Belum ada riwayat laporan</p>
+                                <p class="text-[11px] text-gray-400 mt-1">Laporan yang Anda kirim lewat formulir akan muncul di sini.</p>
+                            </div>
                         @endforelse
                     </div>
-                </div>
-            </div>
 
-            <!-- CHAT BANNER -->
-            <div class="bg-gray-100/60 p-12 rounded-[48px] flex flex-col md:flex-row items-center justify-between border border-white">
-                <div class="max-w-xl space-y-4">
-                    <h3 class="text-3xl font-black text-gray-800 italic">Dedicated Support for Curators</h3>
-                    <p class="text-xs font-bold text-gray-400 leading-relaxed uppercase tracking-widest">Our premium support tier ensures that high-end designers receive priority response times.</p>
-                </div>
-                <a href="{{ route('designer.support.chat') }}" class="mt-8 md:mt-0 bg-primary text-white px-10 py-5 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] shadow-xl shadow-primary/20 hover:scale-105 transition-all flex items-center">
-                    <i class="fa-solid fa-headset mr-3"></i> CHAT WITH ADMIN
-                </a>
-            </div>
-
-            <!-- VERIFIED SECTION -->
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-8">
-                <div class="md:col-span-8 rounded-[48px] overflow-hidden shadow-2xl h-80">
-                    <img src="https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=1200" class="w-full h-full object-cover grayscale opacity-90">
-                </div>
-                <div class="md:col-span-4 bg-[#1A1A1A] p-12 rounded-[48px] flex flex-col justify-between text-white relative overflow-hidden">
-                    <div class="relative z-10">
-                        <div class="bg-primary/20 w-10 h-10 rounded-xl flex items-center justify-center mb-8 text-primary">
-                            <i class="fa-solid fa-certificate"></i>
-                        </div>
-                        <h4 class="text-2xl font-black leading-tight italic uppercase">Verified Designer Program</h4>
-                        <p class="text-[10px] font-bold text-gray-400 mt-6 leading-relaxed uppercase tracking-widest">Access to 24/7 technical oversight and curated marketing insights.</p>
+                    <div id="panel-faq" class="hidden p-5 space-y-2.5 max-h-[430px] overflow-y-auto">
+                        @foreach($faqs as $idx => $faq)
+                            <div class="faq-item rounded-xl border border-gray-100 bg-[#FAF8F6]/70 overflow-hidden transition-colors {{ $idx === 0 ? 'is-open border-primary/30 bg-[#FAF1E8]/40' : '' }}">
+                                <button type="button" class="faq-trigger w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 cursor-pointer">
+                                    <span class="text-xs font-bold text-gray-800 leading-snug">{{ $faq['q'] }}</span>
+                                    <span class="faq-icon w-6 h-6 rounded-md bg-white border border-gray-200 text-primary inline-flex items-center justify-center shrink-0 text-[10px]">
+                                        <i class="fa-solid fa-plus"></i>
+                                    </span>
+                                </button>
+                                <div class="faq-content">
+                                    <div class="faq-inner">
+                                        <p class="px-4 pb-4 text-xs text-gray-600 leading-relaxed">{{ $faq['a'] }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
-                    <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-white/5 rounded-full"></div>
                 </div>
-            </div>
-        </main>
+            </section>
 
-        @include('customer.partials.footer', ['footerClass' => 'mt-auto'])
-    </div>
+            <!-- ZONA 3: EDITORIAL BENTO STRIP -->
+            <section class="scroll-reveal grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
+                <div class="md:col-span-5 hover-lift rounded-2xl overflow-hidden shadow-sm border border-gray-100 relative min-h-[210px] group">
+                    <img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?q=80&w=1000&auto=format&fit=crop"
+                        alt="Portofolio Desain Interior"
+                        class="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105">
+                    <div class="absolute inset-0 bg-gradient-to-t from-[#2B1C13]/90 via-[#2B1C13]/35 to-transparent"></div>
+                    <div class="absolute bottom-0 inset-x-0 p-5 text-white">
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-[#E8B88A]">Kurasi Portofolio</p>
+                        <h3 class="text-base font-bold mt-0.5 leading-snug">Tampilkan Karya Terbaik Studio Anda</h3>
+                        <p class="text-xs text-white/80 mt-1">Lengkapi detail konsep, luas ruang, dan foto berkualitas untuk menarik lebih banyak klien.</p>
+                    </div>
+                </div>
+
+                <div class="md:col-span-4 hover-lift rounded-2xl bg-[#FAF1E8] border border-primary/15 p-6 flex flex-col justify-between gap-4 shadow-sm">
+                    <div class="space-y-3">
+                        <div class="w-10 h-10 rounded-xl bg-white text-primary border border-primary/15 flex items-center justify-center shadow-xs">
+                            <i class="fa-solid fa-compass-drafting text-sm"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-gray-900 leading-snug">Pantau Konsultasi &amp; Produksi</h3>
+                            <p class="text-xs text-gray-600 mt-1.5 leading-relaxed">Kelola seluruh brief desain klien dan progres pembuatan furnitur kustom dalam satu portal terpadu.</p>
+                        </div>
+                    </div>
+                    <a href="{{ route('designer.consultations.index') }}" class="group inline-flex items-center gap-1.5 text-xs font-bold text-primary">
+                        <span>Buka Riwayat Konsultasi</span>
+                        <i class="fa-solid fa-arrow-right text-[10px] transition-transform duration-200 group-hover:translate-x-1"></i>
+                    </a>
+                </div>
+
+                <a href="{{ route('designer.support.chat') }}"
+                    class="md:col-span-3 hover-lift group rounded-2xl bg-gradient-to-br from-[#B5733A] to-[#8A5229] p-6 text-white flex flex-col justify-between gap-5 shadow-sm relative overflow-hidden">
+                    <div class="absolute -right-8 -bottom-8 w-28 h-28 rounded-full bg-white/10 transition-transform duration-500 group-hover:scale-125 pointer-events-none"></div>
+                    <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center">
+                        <i class="fa-solid fa-comments text-sm"></i>
+                    </div>
+                    <div class="relative z-10 space-y-2">
+                        <h3 class="text-base font-bold leading-snug">Butuh Respon Cepat?</h3>
+                        <p class="text-xs text-white/85 leading-relaxed">Ngobrol langsung dengan Admin DECOR sekarang.</p>
+                        <div class="pt-1 inline-flex items-center gap-1.5 text-xs font-bold">
+                            <span>Mulai Chat</span>
+                            <i class="fa-solid fa-arrow-right text-[10px] transition-transform duration-200 group-hover:translate-x-1"></i>
+                        </div>
+                    </div>
+                </a>
+            </section>
+        </div>
+
+        @include('partials.footer')
+    </main>
 
     <script>
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const mainContent = document.getElementById('main-content');
-            sidebar.classList.toggle('sidebar-closed');
-            mainContent.classList.toggle('main-full');
-        }
+        (function() {
+            const hero = document.getElementById('conciergeHero');
+            const spotlight = document.getElementById('heroSpotlight');
+            if (hero && spotlight) {
+                hero.addEventListener('mousemove', function(e) {
+                    const rect = hero.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    spotlight.style.background = `radial-gradient(460px circle at ${x}px ${y}px, rgba(181, 115, 58, 0.28), transparent 65%)`;
+                    spotlight.style.opacity = '1';
+                });
+                hero.addEventListener('mouseleave', function() {
+                    spotlight.style.opacity = '0';
+                });
+            }
 
-        // Filter Support Cards Data
-        const searchInput = document.getElementById('searchInput');
-        const cards = document.querySelectorAll('.support-card');
+            const revealEls = document.querySelectorAll('.scroll-reveal');
+            if ('IntersectionObserver' in window) {
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.12 });
+                revealEls.forEach(el => observer.observe(el));
+            } else {
+                revealEls.forEach(el => el.classList.add('is-visible'));
+            }
 
-        searchInput.addEventListener('input', function() {
-            const keyword = this.value.toLowerCase().trim();
-            
-            cards.forEach(card => {
-                const title = card.querySelector('h3').innerText.toLowerCase();
-                const desc = card.querySelector('p').innerText.toLowerCase();
-                
-                if (title.includes(keyword) || desc.includes(keyword)) {
-                    card.style.display = 'block';
+            const subjectInput = document.getElementById('subject');
+            document.querySelectorAll('.quick-topic-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    if (!subjectInput) return;
+                    subjectInput.value = this.dataset.topic;
+                    subjectInput.focus();
+                    subjectInput.classList.remove('input-flash');
+                    void subjectInput.offsetWidth;
+                    subjectInput.classList.add('input-flash');
+                });
+            });
+
+            const tabBtns = document.querySelectorAll('.panel-tab-btn');
+            const tabSlider = document.getElementById('tabSlider');
+            const panelHistory = document.getElementById('panel-history');
+            const panelFaq = document.getElementById('panel-faq');
+
+            tabBtns.forEach((btn, idx) => {
+                btn.addEventListener('click', function() {
+                    const target = this.dataset.panel;
+                    tabSlider.style.transform = idx === 0 ? 'translateX(0%)' : 'translateX(calc(100% + 4px))';
+                    tabBtns.forEach(b => {
+                        b.classList.remove('text-gray-900', 'font-bold');
+                        b.classList.add('text-gray-500', 'font-semibold');
+                    });
+                    this.classList.add('text-gray-900', 'font-bold');
+                    this.classList.remove('text-gray-500', 'font-semibold');
+
+                    if (target === 'history') {
+                        panelHistory.classList.remove('hidden');
+                        panelFaq.classList.add('hidden');
+                    } else {
+                        panelFaq.classList.remove('hidden');
+                        panelHistory.classList.add('hidden');
+                    }
+                });
+            });
+
+            document.querySelectorAll('.faq-trigger').forEach(trigger => {
+                trigger.addEventListener('click', function() {
+                    const item = this.closest('.faq-item');
+                    const wasOpen = item.classList.contains('is-open');
+                    document.querySelectorAll('.faq-item').forEach(i => {
+                        i.classList.remove('is-open', 'border-primary/30', 'bg-[#FAF1E8]/40');
+                    });
+                    if (!wasOpen) {
+                        item.classList.add('is-open', 'border-primary/30', 'bg-[#FAF1E8]/40');
+                    }
+                });
+            });
+        })();
+
+        (function() {
+            const sidebar = document.getElementById("sidebar");
+            const main = document.getElementById("main-content");
+            window.toggleSidebar = function() {
+                if (!sidebar) return;
+                if (window.innerWidth < 768) {
+                    sidebar.classList.toggle("sidebar-open");
                 } else {
-                    card.style.display = 'none';
+                    sidebar.classList.toggle("sidebar-hidden");
+                    main?.classList.toggle("main-expanded");
+                }
+            };
+            const toggleBtn = document.getElementById("toggle-sidebar");
+            if (toggleBtn && !toggleBtn.dataset.designerSidebarBound) {
+                toggleBtn.dataset.designerSidebarBound = "1";
+                toggleBtn.addEventListener("click", function(e) {
+                    e.stopImmediatePropagation();
+                    window.toggleSidebar();
+                }, true);
+            }
+            main?.addEventListener("click", function(e) {
+                if (window.innerWidth < 768 && sidebar?.classList.contains("sidebar-open") && !e.target.closest("#toggle-sidebar") && !e.target.closest("[onclick*=toggleSidebar]")) {
+                    sidebar.classList.remove("sidebar-open");
                 }
             });
-        });
+        })();
     </script>
 </body>
 </html>

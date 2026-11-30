@@ -1,23 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Decor Seller - Chat</title>
+    <title>DECOR Seller - Chat</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    @include('seller.partials.head')
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#B5733A',
+                        'primary-dark': '#8A5229',
+                        secondary: '#E3DCD6',
+                        sage: '#2F4F43',
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        heading: ['"Poppins"', 'sans-serif'],
+                    },
+                    letterSpacing: {
+                        tight: '-0.02em',
+                    }
+                }
+            }
+        }
+    </script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        body { overflow: hidden; }
-        .chat-bubble-me { border-radius: 18px 2px 18px 18px; }
-        .chat-bubble-them { border-radius: 2px 18px 18px 18px; }
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap');
+        body { background-color: #F8F6F4; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; color: #1F2937; }
+        h1, h2, h3, h4, h5, h6, .font-heading { font-family: 'Poppins', sans-serif; letter-spacing: -0.02em; }
+        p, label, input, select, textarea, table, td, th { font-family: 'Plus Jakarta Sans', sans-serif; }
+        p { line-height: 1.6; }
+        a.bg-primary, button.bg-primary, button[type="submit"]:not(.btn-plain), .btn-primary { font-family: 'Poppins', sans-serif; letter-spacing: -0.02em; }
+        .bg-primary { background-color: #B5733A; }
+        .text-primary { color: #B5733A; }
+        .active-link { background-color: rgba(181, 115, 58, 0.1); color: #B5733A; border-right: 4px solid #B5733A; }
+        .sidebar-transition { transition: transform 0.3s ease-in-out, margin 0.3s ease-in-out; }
+        @media (max-width: 767px) {
+            #sidebar { transform: translateX(-100%); }
+            #sidebar.sidebar-open { transform: translateX(0); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); }
+            #main-content { margin-left: 0 !important; }
+        }
+        @media (min-width: 768px) {
+            #sidebar.sidebar-hidden { transform: translateX(-100%); }
+            #main-content.main-expanded { margin-left: 0 !important; }
+        }
         ::-webkit-scrollbar { width: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #E3DCD6; border-radius: 10px; }
         ::-webkit-scrollbar-thumb:hover { background: #B5733A; }
     </style>
 </head>
-<body class="text-gray-800">
+<body class="text-gray-800 bg-[#F8F6F4]">
 
     @include('seller.partials.sidebar')
 
@@ -25,133 +61,196 @@
 
         @include('seller.partials.header', ['title' => 'Chat'])
 
-        @php
-            $chatOpen = (bool) ($activeChat || $activeRfq);
-        @endphp
-
-        <!-- Tabs: Customer / B2B Partner -->
-        <div class="bg-white border-b border-gray-100 px-4 sm:px-8 flex items-center space-x-2 flex-shrink-0 overflow-x-auto hide-scrollbar">
-            <a href="{{ route('seller.chats', ['tab' => 'customer']) }}" class="px-4 sm:px-5 py-4 text-[10px] font-bold uppercase tracking-widest border-b-2 transition-all whitespace-nowrap {{ $tab === 'customer' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-primary' }}">
-                <i class="fa-regular fa-user mr-1.5"></i> Customer
-            </a>
-            @if($b2bEnabled ?? false)
-                <a href="{{ route('seller.chats', ['tab' => 'b2b']) }}" class="px-4 sm:px-5 py-4 text-[10px] font-bold uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 whitespace-nowrap {{ $tab === 'b2b' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-primary' }}">
-                    <i class="fa-solid fa-industry"></i> B2B Partner
-                    @if(($b2bUnread ?? 0) > 0)
-                        <span class="bg-primary text-white text-[9px] px-2 py-0.5 rounded-full">{{ $b2bUnread }}</span>
-                    @endif
-                </a>
-            @endif
-        </div>
-
         <div class="flex-1 flex overflow-hidden">
-            <!-- CONVERSATION LIST -->
-            <div class="w-full md:w-80 bg-white border-r border-gray-100 flex-col {{ $chatOpen ? 'hidden md:flex' : 'flex' }}">
-                <div class="p-4 sm:p-6 border-b border-gray-50">
-                    <h3 class="text-lg font-bold tracking-tight text-gray-800">{{ $tab === 'b2b' ? 'Proyek B2B' : 'Conversations' }}</h3>
-                    <form action="{{ route('seller.chats') }}" method="GET" class="relative mt-4">
-                        <input type="hidden" name="tab" value="{{ $tab }}">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-[10px]"></i>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Search chats..." class="w-full bg-gray-50 rounded-xl py-2 pl-9 pr-4 text-[10px] font-bold outline-none border border-transparent focus:border-primary/20" onchange="this.form.submit()">
-                    </form>
+            <!-- LEFT PANEL: SEGMENTED TABS + CONVERSATION LIST -->
+            <aside class="w-80 lg:w-[340px] bg-white border-r border-[#EAE0D5] flex flex-col shrink-0">
+                <!-- Panel Top: Clean Underline Tabs + Search -->
+                <div class="border-b border-[#EFE5DA]">
+                    @if($b2bEnabled ?? false)
+                        <div class="grid grid-cols-2 border-b border-[#EFE5DA] px-4">
+                            <a href="{{ route('seller.chats', ['tab' => 'customer']) }}"
+                                class="py-3.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 border-b-2 -mb-px transition-colors {{ $tab === 'customer' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-gray-700' }}">
+                                <i class="fa-regular fa-user text-[11px]"></i>
+                                <span>Pelanggan</span>
+                            </a>
+                            <a href="{{ route('seller.chats', ['tab' => 'b2b']) }}"
+                                class="py-3.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 border-b-2 -mb-px transition-colors {{ $tab === 'b2b' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-gray-700' }}">
+                                <i class="fa-solid fa-industry text-[11px]"></i>
+                                <span>Mitra Proyek</span>
+                                @if(($b2bUnread ?? 0) > 0)
+                                    <span class="px-1.5 py-0.5 rounded-md bg-primary text-white text-[9px] font-bold leading-none tabular-nums">{{ $b2bUnread }}</span>
+                                @endif
+                            </a>
+                        </div>
+                    @else
+                        <div class="px-5 pt-4 pb-1">
+                            <h3 class="text-base font-bold text-[#261911]">Percakapan Pelanggan</h3>
+                        </div>
+                    @endif
+
+                    <div class="p-4">
+                        <form action="{{ route('seller.chats') }}" method="GET" class="relative">
+                            <input type="hidden" name="tab" value="{{ $tab }}">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none"></i>
+                            <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari percakapan..."
+                                class="w-full h-10 bg-[#FCFAF7] focus:bg-white border border-[#E5DDD5] focus:border-primary focus:ring-2 focus:ring-primary/15 rounded-xl pl-9 pr-4 text-xs font-medium text-gray-800 placeholder:text-gray-400 outline-none transition-all"
+                                onchange="this.form.submit()">
+                        </form>
+                    </div>
                 </div>
-                <div class="flex-1 overflow-y-auto">
+
+                <!-- Conversation Items -->
+                <div class="flex-1 overflow-y-auto divide-y divide-[#F3ECE4]">
                     @if($tab === 'customer')
                         @forelse($conversations as $conv)
-                            <a href="{{ route('seller.chats', ['userId' => $conv->id, 'tab' => 'customer']) }}" class="flex items-center p-4 sm:p-6 border-b border-gray-50 hover:bg-gray-50 transition-all {{ $activeChat && $activeChat->id == $conv->id ? 'bg-amber-50/30 border-r-4 border-primary' : '' }}">
-                                <div class="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center font-bold text-gray-400 text-sm overflow-hidden shrink-0">
+                            @php $isActiveConv = $activeChat && $activeChat->id == $conv->id; @endphp
+                            <a href="{{ route('seller.chats', ['userId' => $conv->id, 'tab' => 'customer']) }}"
+                                class="flex items-center gap-3.5 px-5 py-4 transition-colors border-l-4 {{ $isActiveConv ? 'bg-[#FAF5EF] border-l-primary' : 'bg-white border-l-transparent hover:bg-[#FCFAF7]' }}">
+                                <div class="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm overflow-hidden shrink-0 {{ $isActiveConv ? 'bg-[#FAF1E8] text-primary border border-primary/25' : 'bg-[#F3EFEA] text-gray-500 border border-[#EAE0D5]' }}">
                                     @if($conv->avatar_url)
                                         <img src="{{ $conv->avatar_url }}" alt="{{ $conv->full_name }}" class="w-full h-full object-cover">
                                     @else
-                                        {{ substr($conv->full_name, 0, 1) }}
+                                        {{ strtoupper(substr($conv->full_name, 0, 1)) }}
                                     @endif
                                 </div>
-                                <div class="ml-4 flex-1 overflow-hidden">
-                                    <div class="flex justify-between items-start">
-                                        <h4 class="text-xs font-bold text-gray-800 truncate">{{ $conv->full_name }}</h4>
-                                        <span class="text-[8px] font-bold text-gray-300 uppercase">Live</span>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h4 class="text-xs font-bold text-[#261911] truncate">{{ $conv->full_name }}</h4>
+                                        <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase tracking-wider leading-tight border bg-[#EAF1ED] text-[#2F4F43] border-[#CFE0D7] shrink-0">Aktif</span>
                                     </div>
-                                    <p class="text-[10px] text-gray-400 mt-1 truncate font-medium">Click to view messages</p>
+                                    <p class="text-[11px] text-gray-500 mt-1 truncate">Klik untuk membuka pesan</p>
                                 </div>
                             </a>
                         @empty
-                            <div class="p-6 sm:p-8 text-center">
-                                <p class="text-[10px] font-bold text-gray-300 uppercase tracking-widest">No chats yet</p>
+                            <div class="p-8 text-center space-y-2">
+                                <div class="w-11 h-11 rounded-xl bg-[#FAF5EF] border border-[#EAE0D5] text-primary/50 flex items-center justify-center mx-auto">
+                                    <i class="fa-regular fa-comment-dots text-base"></i>
+                                </div>
+                                <p class="text-xs font-bold text-gray-700">Belum ada percakapan</p>
+                                <p class="text-[11px] text-gray-400">Pesan dari pelanggan akan tampil di sini.</p>
                             </div>
                         @endforelse
                     @else
                         @forelse($b2bConversations as $rfq)
-                            @php $lastB2b = $rfq->negotiations->first(); @endphp
-                            <a href="{{ route('seller.chats', ['tab' => 'b2b', 'rfq' => $rfq->id]) }}" class="flex items-center p-4 sm:p-6 border-b border-gray-50 hover:bg-gray-50 transition-all {{ $activeRfq && $activeRfq->id == $rfq->id ? 'bg-amber-50/30 border-r-4 border-primary' : '' }}">
-                                <div class="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center font-bold text-gray-400 text-[10px] overflow-hidden shrink-0 text-center leading-tight">
-                                    {{ strtoupper(substr($rfq->designer->user->full_name ?? 'DSN', 0, 2)) }}
+                            @php
+                                $lastB2b = $rfq->negotiations->first();
+                                $isActiveRfq = $activeRfq && $activeRfq->id == $rfq->id;
+                                $designerName = $rfq->designer->user->full_name ?? 'Desainer';
+                                $studioName = $rfq->designer->studio_name ?? '';
+                                $designerDisplay = ($studioName && strtolower(trim($studioName)) !== strtolower(trim($designerName)))
+                                    ? $designerName . ' (' . $studioName . ')'
+                                    : $designerName;
+                            @endphp
+                            <a href="{{ route('seller.chats', ['tab' => 'b2b', 'rfq' => $rfq->id]) }}"
+                                class="flex items-center gap-3.5 px-5 py-4 transition-colors border-l-4 {{ $isActiveRfq ? 'bg-[#FAF5EF] border-l-primary' : 'bg-white border-l-transparent hover:bg-[#FCFAF7]' }}">
+                                <div class="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs overflow-hidden shrink-0 {{ $isActiveRfq ? 'bg-[#FAF1E8] text-primary border border-primary/25' : 'bg-[#F3EFEA] text-gray-500 border border-[#EAE0D5]' }}">
+                                    {{ strtoupper(substr($designerName, 0, 2)) }}
                                 </div>
-                                <div class="ml-4 flex-1 overflow-hidden">
-                                    <div class="flex justify-between items-start gap-2">
-                                        <h4 class="text-xs font-bold text-gray-800 truncate">{{ $rfq->project_name }}</h4>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h4 class="text-xs font-bold text-[#261911] truncate">{{ $rfq->project_name }}</h4>
                                         @if(($rfq->unread_count ?? 0) > 0)
-                                            <span class="bg-primary text-white text-[9px] px-2 py-0.5 rounded-full flex-shrink-0">{{ $rfq->unread_count }}</span>
+                                            <span class="px-1.5 py-0.5 rounded-md bg-primary text-white text-[9px] font-bold leading-none shrink-0 tabular-nums">{{ $rfq->unread_count }}</span>
                                         @endif
                                     </div>
-                                    <p class="text-[10px] text-primary mt-0.5 truncate font-bold">{{ $rfq->designer->user->full_name ?? 'Designer' }} ({{ $rfq->designer->studio_name ?? 'Studio' }})</p>
+                                    <p class="text-[11px] text-primary font-semibold mt-0.5 truncate">{{ $designerDisplay }}</p>
                                     @if($lastB2b)
-                                        <p class="text-[9px] text-gray-400 truncate mt-0.5">{{ \Illuminate\Support\Str::limit(str_replace('[Sistem] ', '', $lastB2b->message), 42) }}</p>
+                                        <p class="text-[11px] text-gray-400 truncate mt-0.5">{{ \Illuminate\Support\Str::limit(str_replace('[Sistem] ', '', $lastB2b->message), 40) }}</p>
                                     @endif
                                 </div>
                             </a>
                         @empty
-                            <div class="p-6 sm:p-8 text-center">
-                                <p class="text-[10px] font-bold text-gray-300 uppercase tracking-widest">Belum ada obrolan B2B</p>
+                            <div class="p-8 text-center space-y-2">
+                                <div class="w-11 h-11 rounded-xl bg-[#FAF5EF] border border-[#EAE0D5] text-primary/50 flex items-center justify-center mx-auto">
+                                    <i class="fa-solid fa-industry text-base"></i>
+                                </div>
+                                <p class="text-xs font-bold text-gray-700">Belum ada diskusi proyek</p>
+                                <p class="text-[11px] text-gray-400">Percakapan proyek dengan desainer akan tampil di sini.</p>
                             </div>
                         @endforelse
                     @endif
                 </div>
-            </div>
+            </aside>
 
-            <!-- CHAT WINDOW -->
-            <div class="flex-1 flex-col bg-[#FCFBFB] {{ $chatOpen ? 'flex' : 'hidden md:flex' }}">
+            <!-- RIGHT PANEL: CHAT WINDOW -->
+            <section class="flex-1 flex flex-col bg-[#F8F6F4] min-w-0">
                 @if($tab === 'customer')
                     @if($activeChat)
-                        <!-- CHAT HEADER -->
-                        <div class="px-4 sm:px-8 py-4 sm:py-5 border-b border-gray-50 bg-white flex justify-between items-center gap-3 shrink-0">
-                            <div class="flex items-center space-x-3 sm:space-x-4 min-w-0">
-                                <a href="{{ route('seller.chats', ['tab' => 'customer']) }}" class="md:hidden w-9 h-9 rounded-lg bg-gray-50 text-gray-400 hover:text-primary flex items-center justify-center shrink-0" aria-label="Back to conversations">
-                                    <i class="fa-solid fa-chevron-left text-xs"></i>
-                                </a>
-                                <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary text-xs shrink-0">
-                                    {{ substr($activeChat->full_name, 0, 1) }}
+                        <!-- CUSTOMER CHAT HEADER -->
+                        <div class="px-6 py-4 border-b border-[#EAE0D5] bg-white flex items-center justify-between gap-4 shrink-0">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-[#FAF1E8] border border-primary/20 flex items-center justify-center font-bold text-primary text-sm overflow-hidden shrink-0">
+                                    @if($activeChat->avatar_url)
+                                        <img src="{{ $activeChat->avatar_url }}" alt="{{ $activeChat->full_name }}" class="w-full h-full object-cover">
+                                    @else
+                                        {{ strtoupper(substr($activeChat->full_name, 0, 1)) }}
+                                    @endif
                                 </div>
                                 <div class="min-w-0">
-                                    <h4 class="text-xs font-bold text-gray-800 uppercase tracking-tight truncate">{{ $activeChat->full_name }}</h4>
-                                    <p class="text-[9px] text-green-500 font-bold uppercase tracking-widest">Online</p>
+                                    <h4 class="text-sm font-bold text-[#261911] truncate">{{ $activeChat->full_name }}</h4>
+                                    <p class="text-xs text-[#2F4F43] font-medium">Pelanggan DECOR</p>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- MESSAGES AREA -->
-                        <div class="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 sm:space-y-8" id="message-container">
-                            @forelse($messages as $msg)
-                                <div class="flex {{ $msg->sender_id == Auth::id() ? 'justify-end' : 'justify-start' }}">
-                                    <div class="max-w-[85%] sm:max-w-[70%] space-y-2">
-                                        @if($msg->product)
+                        <!-- CUSTOMER MESSAGES AREA -->
+                        <div class="flex-1 overflow-y-auto px-6 py-6 space-y-4" id="message-container">
+                            @foreach($messages as $msg)
+                                @php
+                                    $mine = $msg->sender_id == Auth::id();
+                                    $isOrderUpdate = $msg->message && str_starts_with($msg->message, '[Update Pesanan]');
+                                @endphp
+                                <div class="flex {{ $mine ? 'justify-end' : 'justify-start' }}">
+                                    <div class="max-w-[68%] space-y-1">
+                                        @if($msg->product && !$isOrderUpdate)
                                             @php
-                                                $chatProductImage = $msg->product->images->first()->img_url ?? null;
+                                                $rawImg = optional($msg->product->images->first())->img_url;
+                                                $prodImg = $rawImg
+                                                    ? (str_starts_with($rawImg, 'http') || str_starts_with($rawImg, '/') ? $rawImg : asset('storage/' . $rawImg))
+                                                    : 'https://placehold.co/80x80/FAF1E8/B5733A?text=DECOR';
                                             @endphp
-                                            <a href="{{ route('customer.product-detail', $msg->product_id) }}" target="_blank" class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm mb-2 flex items-center space-x-3 hover:border-primary/40 transition-colors">
-                                                @if($chatProductImage)
-                                                    <img src="{{ $chatProductImage }}" alt="{{ $msg->product->name }}" class="w-10 h-10 rounded-lg object-cover">
-                                                @else
-                                                    <div class="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center text-gray-300">
-                                                        <i class="fa-solid fa-image text-[10px]"></i>
+                                            <a href="{{ route('seller.products.edit', $msg->product->id) }}"
+                                                class="group block w-full max-w-[320px] bg-white rounded-2xl border border-[#EAE0D5] hover:border-primary/45 shadow-xs overflow-hidden mb-1.5 transition-all">
+                                                <div class="p-3 flex items-center gap-3">
+                                                    <img src="{{ $prodImg }}" alt="{{ $msg->product->name }}"
+                                                        class="w-16 h-16 rounded-xl object-cover shrink-0 border border-[#EFE5DA]">
+                                                    <div class="flex-1 min-w-0">
+                                                        <p class="text-sm font-bold text-[#261911] truncate group-hover:text-primary transition-colors">{{ $msg->product->name }}</p>
+                                                        <p class="text-sm font-bold text-primary mt-0.5 tabular-nums">Rp {{ number_format($msg->product->price, 0, ',', '.') }}</p>
+                                                        <p class="text-[11px] text-gray-400 mt-0.5 tabular-nums">Stok {{ $msg->product->stock ?? 0 }} unit</p>
                                                     </div>
-                                                @endif
-                                                <div>
-                                                    <p class="text-[9px] font-bold text-gray-800 uppercase truncate w-32">{{ $msg->product->name }}</p>
-                                                    <p class="text-[8px] font-bold text-primary">Rp {{ number_format($msg->product->price, 0, ',', '.') }}</p>
+                                                </div>
+                                                <div class="px-3.5 py-2 bg-[#FAF5EF]/75 border-t border-[#F0E6DB] flex items-center justify-between text-[11px] font-bold text-primary">
+                                                    <span>Lihat Detail Produk</span>
+                                                    <i class="fa-solid fa-arrow-right text-[10px] transition-transform duration-200 group-hover:translate-x-0.5"></i>
                                                 </div>
                                             </a>
                                         @endif
-                                        <div class="p-4 text-[11px] font-semibold leading-relaxed shadow-sm {{ $msg->sender_id == Auth::id() ? 'bg-primary text-white chat-bubble-me' : 'bg-white text-gray-600 chat-bubble-them border border-gray-50' }}">
+
+                                        @if($isOrderUpdate)
+                                            @php
+                                                $rawOrderUpdate = trim(str_replace('[Update Pesanan]', '', $msg->message));
+                                                $orderUpdateParts = explode(' | ', $rawOrderUpdate, 2);
+                                                $orderHeadline = $orderUpdateParts[0] ?? $rawOrderUpdate;
+                                                $orderNote = $orderUpdateParts[1] ?? null;
+                                            @endphp
+                                            <div class="bg-white border border-[#EAE0D5] rounded-2xl overflow-hidden shadow-xs text-left max-w-[340px]">
+                                                <div class="px-3.5 py-2 bg-[#FAF1E8] border-b border-[#EFE5DA] flex items-center gap-2 text-primary">
+                                                    <i class="fa-solid fa-truck-fast text-xs shrink-0"></i>
+                                                    <span class="text-[10px] font-bold uppercase tracking-wider">Update Status Pesanan</span>
+                                                </div>
+                                                <div class="p-3.5 space-y-1">
+                                                    <p class="text-xs font-bold text-[#261911] leading-snug">{{ $orderHeadline }}</p>
+                                                    @if($orderNote)
+                                                        <p class="text-xs text-gray-600 leading-relaxed">{{ $orderNote }}</p>
+                                                    @endif
+                                                    @if($msg->product)
+                                                        <p class="text-[11px] font-medium text-gray-400 pt-0.5 truncate">{{ $msg->product->name }}</p>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @else
+                                        <div class="px-4 py-3 text-sm leading-relaxed text-left {{ $mine ? 'bg-primary text-white rounded-2xl rounded-br-sm shadow-xs' : 'bg-white text-gray-800 rounded-2xl rounded-bl-sm border border-[#EAE0D5] shadow-xs' }}">
                                             @if($msg->attachment)
                                                 @php
                                                     $ext = pathinfo($msg->attachment, PATHINFO_EXTENSION);
@@ -160,10 +259,10 @@
                                                 <div class="mb-2">
                                                     @if($isImage)
                                                         <a href="{{ asset('storage/' . $msg->attachment) }}" target="_blank">
-                                                            <img src="{{ asset('storage/' . $msg->attachment) }}" alt="Attachment" class="rounded-xl max-w-full h-auto border border-white/20 shadow-sm">
+                                                            <img src="{{ asset('storage/' . $msg->attachment) }}" class="rounded-xl max-w-full h-auto border border-white/20">
                                                         </a>
                                                     @else
-                                                        <a href="{{ asset('storage/' . $msg->attachment) }}" target="_blank" class="flex items-center gap-2 p-3 {{ $msg->sender_id == Auth::id() ? 'bg-white/10' : 'bg-gray-50' }} rounded-xl border border-white/20 hover:scale-[1.02] transition-all">
+                                                        <a href="{{ asset('storage/' . $msg->attachment) }}" target="_blank" class="flex items-center gap-2 p-2.5 {{ $mine ? 'bg-white/15' : 'bg-[#FAF5EF]' }} rounded-xl text-xs font-semibold">
                                                             <i class="fa-solid fa-file-lines"></i>
                                                             <span class="truncate">{{ basename($msg->attachment) }}</span>
                                                         </a>
@@ -172,96 +271,209 @@
                                             @endif
 
                                             @if($msg->message)
-                                                {{ $msg->message }}
+                                                <span>{{ $msg->message }}</span>
                                             @endif
                                         </div>
-                                        <p class="text-[8px] font-bold text-gray-300 uppercase {{ $msg->sender_id == Auth::id() ? 'text-right' : 'text-left' }}">
-                                            {{ $msg->created_at->format('H:i') }}
+                                        @endif
+
+                                        <p class="text-[10px] font-medium text-gray-400 px-1 tabular-nums {{ $mine ? 'text-right' : 'text-left' }}">
+                                            @if(!$mine) {{ $activeChat->full_name }} &bull; @endif
+                                            {{ $msg->created_at->format('H.i') }}
                                         </p>
                                     </div>
                                 </div>
-                            @empty
-                                <div class="flex flex-col items-center justify-center text-center py-16">
-                                    <div class="w-16 h-16 bg-gray-50 rounded-xl flex items-center justify-center text-gray-200 mb-4">
-                                        <i class="fa-solid fa-message text-2xl"></i>
-                                    </div>
-                                    <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Belum ada pesan</p>
-                                </div>
-                            @endforelse
+                            @endforeach
                         </div>
 
-                        <!-- INPUT AREA -->
-                        <div class="p-4 sm:p-8 bg-white border-t border-gray-100 shrink-0">
-                            <form action="{{ route('seller.chats.send') }}" method="POST" enctype="multipart/form-data" class="flex items-center space-x-3 sm:space-x-6">
+                        <!-- CUSTOMER UNIFIED COMPOSER -->
+                        <div class="px-6 py-4 bg-white border-t border-[#EAE0D5] shrink-0">
+                            <form action="{{ route('seller.chats.send') }}" method="POST" enctype="multipart/form-data" class="space-y-2">
                                 @csrf
                                 <input type="hidden" name="receiver_id" value="{{ $activeChat->id }}">
-
                                 <input type="file" name="attachment" id="chat-attachment" class="hidden" onchange="document.getElementById('attachment-preview').classList.remove('hidden'); document.getElementById('file-name').textContent = this.files[0].name;">
 
-                                <button type="button" onclick="document.getElementById('chat-attachment').click()" class="text-gray-300 hover:text-primary transition-all shrink-0" aria-label="Attach file">
-                                    <i class="fa-solid fa-paperclip text-lg sm:text-xl"></i>
-                                </button>
-
-                                <div id="attachment-preview" class="hidden flex items-center gap-2 bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
-                                    <span id="file-name" class="text-[9px] text-primary font-bold truncate max-w-[120px]"></span>
-                                    <button type="button" onclick="document.getElementById('chat-attachment').value=''; document.getElementById('attachment-preview').classList.add('hidden');" class="text-primary hover:text-red-500" aria-label="Remove attachment">
-                                        <i class="fa-solid fa-xmark text-[10px]"></i>
+                                <div id="attachment-preview" class="hidden inline-flex items-center gap-2 bg-[#FAF1E8] px-3 py-1 rounded-lg border border-primary/25">
+                                    <i class="fa-solid fa-paperclip text-[10px] text-primary"></i>
+                                    <span id="file-name" class="text-xs text-primary font-semibold truncate max-w-[200px]"></span>
+                                    <button type="button" onclick="document.getElementById('chat-attachment').value=''; document.getElementById('attachment-preview').classList.add('hidden');" class="text-primary hover:text-red-500 cursor-pointer">
+                                        <i class="fa-solid fa-xmark text-xs"></i>
                                     </button>
                                 </div>
 
-                                <div class="flex-1 relative min-w-0">
-                                    <input type="text" name="message" placeholder="Type your message here..." class="w-full bg-gray-50 rounded-xl py-3.5 sm:py-4 pl-4 sm:pl-6 pr-14 text-[11px] font-bold outline-none border-2 border-transparent focus:border-primary/10 focus:bg-white transition-all" autocomplete="off">
-                                    <button type="submit" class="absolute right-2 top-1/2 -translate-y-1/2 bg-primary text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-xl shadow-primary/20 hover:scale-105 transition-all" aria-label="Send message">
-                                        <i class="fa-solid fa-paper-plane text-sm"></i>
+                                <div class="flex items-center gap-2 bg-[#FCFAF7] focus-within:bg-white border border-[#E5DDD5] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 rounded-2xl px-2.5 py-1.5 transition-all">
+                                    <button type="button" onclick="document.getElementById('chat-attachment').click()" title="Lampirkan file"
+                                        class="w-9 h-9 rounded-xl text-gray-400 hover:text-primary hover:bg-[#FAF1E8] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer">
+                                        <i class="fa-solid fa-paperclip text-sm"></i>
+                                    </button>
+                                    <input type="text" name="message" placeholder="Tulis pesan untuk pelanggan..."
+                                        class="flex-1 bg-transparent py-2 px-1 text-[13px] font-normal text-gray-800 placeholder:text-xs placeholder:font-normal placeholder:text-gray-400/75 outline-none" autocomplete="off">
+                                    <button type="submit" title="Kirim pesan"
+                                        class="w-9 h-9 bg-primary hover:bg-primary-dark text-white rounded-xl inline-flex items-center justify-center shadow-xs transition-colors shrink-0 cursor-pointer">
+                                        <i class="fa-solid fa-paper-plane text-xs"></i>
                                     </button>
                                 </div>
                             </form>
                         </div>
                     @else
-                        <div class="flex-1 flex flex-col items-center justify-center text-center p-10 sm:p-20">
-                            <div class="w-20 h-20 bg-gray-50 rounded-xl flex items-center justify-center text-gray-200 mb-6">
-                                <i class="fa-solid fa-message text-3xl"></i>
+                        <div class="flex-1 flex flex-col items-center justify-center text-center p-10">
+                            <div class="w-14 h-14 bg-white border border-[#EAE0D5] rounded-2xl flex items-center justify-center text-primary/50 mb-4 shadow-xs">
+                                <i class="fa-regular fa-comments text-xl"></i>
                             </div>
-                            <h3 class="text-lg font-bold text-gray-800">Pilih Percakapan</h3>
-                            <p class="text-[10px] text-gray-400 mt-2 font-bold uppercase tracking-[0.2em] max-w-xs leading-loose">Pilih customer di daftar kiri untuk mulai membalas pertanyaan mereka.</p>
+                            <h3 class="text-base font-bold text-[#261911]">Pilih Percakapan</h3>
+                            <p class="text-xs text-gray-500 mt-1 max-w-xs">Pilih pelanggan di daftar kiri untuk membaca dan membalas pesan.</p>
                         </div>
                     @endif
                 @else
                     @if($activeRfq)
-                        <!-- B2B CHAT HEADER -->
-                        <div class="px-4 sm:px-8 py-4 sm:py-5 border-b border-gray-50 bg-white flex justify-between items-center gap-3 shrink-0">
-                            <div class="flex items-center space-x-3 sm:space-x-4 min-w-0">
-                                <a href="{{ route('seller.chats', ['tab' => 'b2b']) }}" class="md:hidden w-9 h-9 rounded-lg bg-gray-50 text-gray-400 hover:text-primary flex items-center justify-center shrink-0" aria-label="Back to projects">
-                                    <i class="fa-solid fa-chevron-left text-xs"></i>
-                                </a>
-                                <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary text-xs shrink-0">
-                                    {{ strtoupper(substr($activeRfq->designer->user->full_name ?? 'DSN', 0, 1)) }}
+                        @php
+                            $activeDesignerName = $activeRfq->designer->user->full_name ?? 'Desainer';
+                            $rfqOrder = $activeRfq->order;
+                            $rfqQuotation = $activeRfq->latestQuotation;
+                            $rfqItems = collect(($rfqQuotation && !empty($rfqQuotation->items)) ? $rfqQuotation->items : ($activeRfq->items ?? []));
+                            $rfqAmount = $rfqOrder?->total_amount ?? $rfqQuotation?->total_amount ?? $activeRfq->budget_ceiling;
+                            $rfqBadgeMap = [
+                                'PENDING' => ['label' => 'Menunggu Penawaran', 'class' => 'bg-amber-50 text-amber-700 border-amber-200'],
+                                'QUOTED' => ['label' => 'Negosiasi', 'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
+                                'IN_ORDER' => ['label' => 'Dalam Produksi', 'class' => 'bg-[#EAF1ED] text-[#2F4F43] border-[#CFE0D7]'],
+                                'REJECTED' => ['label' => 'Ditolak', 'class' => 'bg-red-50 text-red-600 border-red-200'],
+                                'CANCELLED' => ['label' => 'Dibatalkan', 'class' => 'bg-gray-50 text-gray-500 border-gray-200'],
+                            ];
+                            $rfqBadge = $rfqBadgeMap[$activeRfq->status] ?? ['label' => $activeRfq->status, 'class' => 'bg-gray-50 text-gray-600 border-gray-200'];
+                        @endphp
+                        <!-- B2B CHAT HEADER (Clean — Person Only) -->
+                        <div class="px-6 py-4 border-b border-[#EAE0D5] bg-white flex items-center justify-between gap-4 shrink-0">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-[#FAF1E8] border border-primary/20 flex items-center justify-center font-bold text-primary text-xs shrink-0">
+                                    {{ strtoupper(substr($activeDesignerName, 0, 2)) }}
                                 </div>
                                 <div class="min-w-0">
-                                    <h4 class="text-xs font-bold text-gray-800 uppercase tracking-tight truncate">{{ $activeRfq->project_name }}</h4>
-                                    <p class="text-[9px] text-primary font-bold uppercase tracking-widest truncate">{{ $activeRfq->designer->user->full_name ?? 'Designer' }} • #{{ $activeRfq->rfq_number }}</p>
+                                    <h4 class="text-sm font-bold text-[#261911] truncate">{{ $activeDesignerName }}</h4>
+                                    <p class="text-xs text-[#2F4F43] font-medium">Mitra Desainer</p>
                                 </div>
                             </div>
-                            <a href="{{ b2b_route('seller.b2b.negosiasi', $activeRfq) }}" class="text-[9px] font-bold uppercase tracking-widest text-primary hover:underline shrink-0 hidden sm:inline">
-                                Buka Detail RFQ <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i>
-                            </a>
                         </div>
 
                         <!-- B2B MESSAGES AREA -->
-                        <div class="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 sm:space-y-8" id="message-container">
+                        <div class="flex-1 overflow-y-auto px-6 py-6 space-y-4" id="message-container">
+                            @php
+                                $cardBorderAccent = match($activeRfq->status) {
+                                    'IN_ORDER' => 'border-l-[#2F4F43]',
+                                    'QUOTED' => 'border-l-blue-600',
+                                    'REJECTED' => 'border-l-red-500',
+                                    default => 'border-l-primary',
+                                };
+                            @endphp
+                            <!-- Project Attachment Card (Visual Symbols & Status Accent) -->
+                            <div class="flex justify-start">
+                                <div class="w-full max-w-[380px] bg-white rounded-2xl border border-[#EAE0D5] border-l-4 {{ $cardBorderAccent }} shadow-xs overflow-hidden">
+                                    <div class="p-4 space-y-3">
+                                        <!-- Top: Icon + Title + Status Badge -->
+                                        <div class="flex items-start justify-between gap-2.5">
+                                            <div class="flex items-start gap-2.5 min-w-0">
+                                                <span class="w-8 h-8 rounded-lg bg-[#FAF1E8] border border-primary/20 text-primary flex items-center justify-center text-xs shrink-0 mt-0.5">
+                                                    <i class="fa-solid fa-layer-group"></i>
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <h5 class="text-sm font-bold text-[#261911] leading-snug">{{ $activeRfq->project_name }}</h5>
+                                                    <p class="text-[11px] text-gray-400 mt-0.5 tabular-nums inline-flex items-center gap-1">
+                                                        <i class="fa-solid fa-hashtag text-[9px] text-primary/70"></i>{{ $activeRfq->rfq_number }}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap shrink-0 {{ $rfqBadge['class'] }}">
+                                                {{ $rfqBadge['label'] }}
+                                            </span>
+                                        </div>
+
+                                        <!-- Middle: Shopee-style Clean Item Rows -->
+                                        @if($rfqItems->isNotEmpty())
+                                            <div class="border-t border-b border-[#F3ECE4] divide-y divide-[#F6F0E8] py-1">
+                                                @foreach($rfqItems->take(3) as $item)
+                                                    <div class="py-1.5 flex items-center justify-between gap-3 text-xs">
+                                                        <span class="text-gray-700 font-medium truncate">{{ $item['name'] ?? 'Item Kustom' }}</span>
+                                                        <span class="text-gray-500 font-semibold tabular-nums shrink-0">&times;{{ $item['qty'] ?? 1 }}</span>
+                                                    </div>
+                                                @endforeach
+                                                @if($rfqItems->count() > 3)
+                                                    <p class="pt-1.5 pb-0.5 text-[11px] text-gray-400">+{{ $rfqItems->count() - 3 }} item lainnya</p>
+                                                @endif
+                                            </div>
+                                        @endif
+
+                                        <!-- Bottom Total & Deadline Row -->
+                                        @if($rfqAmount || $activeRfq->deadline)
+                                            <div class="flex items-center justify-between gap-3 text-xs">
+                                                @if($activeRfq->deadline)
+                                                    <span class="inline-flex items-center gap-1.5 text-[11px] text-gray-400 tabular-nums">
+                                                        <i class="fa-regular fa-calendar text-[10px]"></i>{{ $activeRfq->deadline->locale('id')->translatedFormat('d M Y') }}
+                                                    </span>
+                                                @else
+                                                    <span class="text-[11px] text-gray-400">Total Proyek</span>
+                                                @endif
+                                                @if($rfqAmount)
+                                                    <span class="text-sm font-bold text-primary tabular-nums">Rp {{ number_format((float) $rfqAmount, 0, ',', '.') }}</span>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </div>
+
+                                    <!-- Footer Action Bar -->
+                                    <div class="px-4 py-2.5 bg-[#FAF5EF]/80 border-t border-[#F0E6DB] flex items-center justify-between gap-2 text-[11px] font-bold">
+                                        <a href="{{ b2b_route('seller.b2b.negosiasi', $activeRfq) }}"
+                                            class="group text-primary hover:text-primary-dark inline-flex items-center gap-1.5 transition-colors">
+                                            <i class="fa-regular fa-file-lines text-[11px]"></i>
+                                            <span>Detail Proyek</span>
+                                            <i class="fa-solid fa-arrow-right text-[9px] transition-transform duration-200 group-hover:translate-x-0.5"></i>
+                                        </a>
+                                        @if($rfqOrder)
+                                            <a href="{{ b2b_route('seller.b2b.produksi', $rfqOrder) }}"
+                                                class="px-2.5 py-1 rounded-md bg-[#EAF1ED] hover:bg-[#2F4F43] text-[#2F4F43] hover:text-white border border-[#CFE0D7] hover:border-[#2F4F43] inline-flex items-center gap-1.5 transition-colors">
+                                                <i class="fa-solid fa-list-check text-[10px]"></i>
+                                                <span>Cek Produksi</span>
+                                            </a>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+
                             @forelse($b2bMessages as $msg)
                                 @php
                                     $mine = $msg->sender_id === Auth::id();
                                     $isSystem = str_starts_with($msg->message, '[Sistem]');
+                                    $isProgressUpdate = str_starts_with($msg->message, '[Update Produksi]');
                                 @endphp
                                 <div class="flex {{ $isSystem ? 'justify-center' : ($mine ? 'justify-end' : 'justify-start') }}">
-                                    <div class="max-w-[85%] sm:max-w-[70%] space-y-2">
+                                    <div class="{{ $isSystem ? 'max-w-md' : 'max-w-[68%]' }} space-y-1">
                                         @if($isSystem)
-                                            <div class="p-3 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-100 rounded-xl text-center">
-                                                <i class="fa-solid fa-circle-info mr-1"></i> {{ str_replace('[Sistem] ', '', $msg->message) }}
+                                            <div class="px-4 py-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200/80 rounded-xl text-center">
+                                                <i class="fa-solid fa-circle-info mr-1.5 text-amber-600"></i>{{ str_replace('[Sistem] ', '', $msg->message) }}
+                                            </div>
+                                        @elseif($isProgressUpdate)
+                                            @php
+                                                $rawUpdate = trim(str_replace('[Update Produksi]', '', $msg->message));
+                                                $updateParts = explode(' | ', $rawUpdate, 2);
+                                                $updateHeadline = $updateParts[0] ?? $rawUpdate;
+                                                $updateNote = $updateParts[1] ?? null;
+                                            @endphp
+                                            <div class="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-xs text-left max-w-[360px]">
+                                                <div class="px-3.5 py-2 bg-emerald-50 border-b border-emerald-100 flex items-center gap-2 text-emerald-700">
+                                                    <i class="fa-solid fa-circle-check text-xs shrink-0"></i>
+                                                    <span class="text-[10px] font-bold uppercase tracking-wider">Update Progres Produksi</span>
+                                                </div>
+                                                <div class="p-3.5 space-y-1.5">
+                                                    <p class="text-xs font-bold text-[#261911] leading-snug">{{ $updateHeadline }}</p>
+                                                    @if($updateNote)
+                                                        <p class="text-xs text-gray-600 leading-relaxed">{{ $updateNote }}</p>
+                                                    @endif
+                                                    @if($msg->attachment_url)
+                                                        <a href="{{ asset('storage/' . $msg->attachment_url) }}" target="_blank" class="block pt-1">
+                                                            <img src="{{ asset('storage/' . $msg->attachment_url) }}" alt="Bukti progres" class="rounded-xl max-h-44 object-cover border border-[#EAE0D5]">
+                                                        </a>
+                                                    @endif
+                                                </div>
                                             </div>
                                         @else
-                                            <div class="p-4 text-[11px] font-semibold leading-relaxed shadow-sm {{ $mine ? 'bg-primary text-white chat-bubble-me' : 'bg-white text-gray-600 chat-bubble-them border border-gray-50' }}">
+                                            <div class="px-4 py-3 text-sm leading-relaxed text-left {{ $mine ? 'bg-primary text-white rounded-2xl rounded-br-sm shadow-xs' : 'bg-white text-gray-800 rounded-2xl rounded-bl-sm border border-[#EAE0D5] shadow-xs' }}">
                                                 @if($msg->attachment_url)
                                                     @php
                                                         $ext = pathinfo($msg->attachment_url, PATHINFO_EXTENSION);
@@ -270,10 +482,10 @@
                                                     <div class="mb-2">
                                                         @if($isImage)
                                                             <a href="{{ asset('storage/' . $msg->attachment_url) }}" target="_blank">
-                                                                <img src="{{ asset('storage/' . $msg->attachment_url) }}" alt="Attachment" class="rounded-xl max-w-full h-auto border border-white/20 shadow-sm">
+                                                                <img src="{{ asset('storage/' . $msg->attachment_url) }}" class="rounded-xl max-w-full h-auto border border-white/20">
                                                             </a>
                                                         @else
-                                                            <a href="{{ asset('storage/' . $msg->attachment_url) }}" target="_blank" class="flex items-center gap-2 p-3 {{ $mine ? 'bg-white/10' : 'bg-gray-50' }} rounded-xl border border-white/20 hover:scale-[1.02] transition-all">
+                                                            <a href="{{ asset('storage/' . $msg->attachment_url) }}" target="_blank" class="flex items-center gap-2 p-2.5 {{ $mine ? 'bg-white/15' : 'bg-[#FAF5EF]' }} rounded-xl text-xs font-semibold">
                                                                 <i class="fa-solid fa-file-lines"></i>
                                                                 <span class="truncate">{{ basename($msg->attachment_url) }}</span>
                                                             </a>
@@ -283,57 +495,62 @@
                                                 {{ $msg->message }}
                                             </div>
                                         @endif
-                                        <p class="text-[8px] font-bold text-gray-300 uppercase {{ $isSystem ? 'text-center' : ($mine ? 'text-right' : 'text-left') }}">
-                                            {{ $msg->sender->full_name ?? 'Sistem' }} • {{ $msg->created_at->format('H:i') }}
+                                        <p class="text-[10px] font-medium text-gray-400 px-1 tabular-nums {{ $isSystem ? 'text-center' : ($mine ? 'text-right' : 'text-left') }}">
+                                            @if(!$mine && !$isSystem) {{ $msg->sender->full_name ?? 'Desainer' }} &bull; @endif
+                                            {{ $msg->created_at->format('H.i') }}
                                         </p>
                                     </div>
                                 </div>
                             @empty
-                                <div class="flex flex-col items-center justify-center text-center py-16">
-                                    <div class="w-16 h-16 bg-gray-50 rounded-xl flex items-center justify-center text-gray-200 mb-4">
-                                        <i class="fa-solid fa-comments text-2xl"></i>
+                                <div class="flex-1 flex flex-col items-center justify-center text-center py-16">
+                                    <div class="w-12 h-12 bg-white border border-[#EAE0D5] rounded-xl flex items-center justify-center text-primary/50 mb-3 shadow-xs">
+                                        <i class="fa-regular fa-comments text-lg"></i>
                                     </div>
-                                    <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Belum ada pesan. Mulai diskusi teknis dengan desainer.</p>
+                                    <p class="text-xs font-bold text-gray-700">Belum ada pesan</p>
+                                    <p class="text-xs text-gray-400 mt-1">Mulai diskusi teknis proyek bersama desainer.</p>
                                 </div>
                             @endforelse
                         </div>
 
-                        <!-- B2B INPUT AREA -->
-                        <div class="p-4 sm:p-8 bg-white border-t border-gray-100 shrink-0">
-                            <form action="{{ b2b_route('seller.b2b.negosiasi.message', $activeRfq) }}" method="POST" enctype="multipart/form-data" class="flex items-center space-x-3 sm:space-x-6">
+                        <!-- B2B UNIFIED COMPOSER -->
+                        <div class="px-6 py-4 bg-white border-t border-[#EAE0D5] shrink-0">
+                            <form action="{{ b2b_route('seller.b2b.negosiasi.message', $activeRfq) }}" method="POST" enctype="multipart/form-data" class="space-y-2">
                                 @csrf
                                 <input type="file" name="attachment" id="b2b-attachment" class="hidden" onchange="document.getElementById('b2b-attachment-preview').classList.remove('hidden'); document.getElementById('b2b-file-name').textContent = this.files[0].name;">
 
-                                <button type="button" onclick="document.getElementById('b2b-attachment').click()" class="text-gray-300 hover:text-primary transition-all shrink-0" aria-label="Attach file">
-                                    <i class="fa-solid fa-paperclip text-lg sm:text-xl"></i>
-                                </button>
-
-                                <div id="b2b-attachment-preview" class="hidden flex items-center gap-2 bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
-                                    <span id="b2b-file-name" class="text-[9px] text-primary font-bold truncate max-w-[120px]"></span>
-                                    <button type="button" onclick="document.getElementById('b2b-attachment').value=''; document.getElementById('b2b-attachment-preview').classList.add('hidden');" class="text-primary hover:text-red-500" aria-label="Remove attachment">
-                                        <i class="fa-solid fa-xmark text-[10px]"></i>
+                                <div id="b2b-attachment-preview" class="hidden inline-flex items-center gap-2 bg-[#FAF1E8] px-3 py-1 rounded-lg border border-primary/25">
+                                    <i class="fa-solid fa-paperclip text-[10px] text-primary"></i>
+                                    <span id="b2b-file-name" class="text-xs text-primary font-semibold truncate max-w-[200px]"></span>
+                                    <button type="button" onclick="document.getElementById('b2b-attachment').value=''; document.getElementById('b2b-attachment-preview').classList.add('hidden');" class="text-primary hover:text-red-500 cursor-pointer">
+                                        <i class="fa-solid fa-xmark text-xs"></i>
                                     </button>
                                 </div>
 
-                                <div class="flex-1 relative min-w-0">
-                                    <input type="text" name="message" required placeholder="Tulis pesan untuk desainer..." class="w-full bg-gray-50 rounded-xl py-3.5 sm:py-4 pl-4 sm:pl-6 pr-14 text-[11px] font-bold outline-none border-2 border-transparent focus:border-primary/10 focus:bg-white transition-all" autocomplete="off">
-                                    <button type="submit" class="absolute right-2 top-1/2 -translate-y-1/2 bg-primary text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-xl shadow-primary/20 hover:scale-105 transition-all" aria-label="Send message">
-                                        <i class="fa-solid fa-paper-plane text-sm"></i>
+                                <div class="flex items-center gap-2 bg-[#FCFAF7] focus-within:bg-white border border-[#E5DDD5] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 rounded-2xl px-2.5 py-1.5 transition-all">
+                                    <button type="button" onclick="document.getElementById('b2b-attachment').click()" title="Lampirkan file"
+                                        class="w-9 h-9 rounded-xl text-gray-400 hover:text-primary hover:bg-[#FAF1E8] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer">
+                                        <i class="fa-solid fa-paperclip text-sm"></i>
+                                    </button>
+                                    <input type="text" name="message" required placeholder="Tulis pesan untuk desainer..."
+                                        class="flex-1 bg-transparent py-2 px-1 text-[13px] font-normal text-gray-800 placeholder:text-xs placeholder:font-normal placeholder:text-gray-400/75 outline-none" autocomplete="off">
+                                    <button type="submit" title="Kirim pesan"
+                                        class="w-9 h-9 bg-primary hover:bg-primary-dark text-white rounded-xl inline-flex items-center justify-center shadow-xs transition-colors shrink-0 cursor-pointer">
+                                        <i class="fa-solid fa-paper-plane text-xs"></i>
                                     </button>
                                 </div>
                             </form>
                         </div>
                     @else
-                        <div class="flex-1 flex flex-col items-center justify-center text-center p-10 sm:p-20">
-                            <div class="w-20 h-20 bg-gray-50 rounded-xl flex items-center justify-center text-gray-200 mb-6">
-                                <i class="fa-solid fa-industry text-3xl"></i>
+                        <div class="flex-1 flex flex-col items-center justify-center text-center p-10">
+                            <div class="w-14 h-14 bg-white border border-[#EAE0D5] rounded-2xl flex items-center justify-center text-primary/50 mb-4 shadow-xs">
+                                <i class="fa-solid fa-industry text-xl"></i>
                             </div>
-                            <h3 class="text-lg font-bold text-gray-800">Pilih Proyek B2B</h3>
-                            <p class="text-[10px] text-gray-400 mt-2 font-bold uppercase tracking-[0.2em] max-w-xs leading-loose">Pilih proyek pengadaan di daftar kiri untuk melihat obrolan dengan desainer.</p>
+                            <h3 class="text-base font-bold text-[#261911]">Pilih Proyek B2B</h3>
+                            <p class="text-xs text-gray-500 mt-1 max-w-xs">Pilih proyek pengadaan di daftar kiri untuk melihat percakapan dengan desainer.</p>
                         </div>
                     @endif
                 @endif
-            </div>
+            </section>
         </div>
     </main>
 
@@ -342,6 +559,29 @@
         if (msgContainer) {
             msgContainer.scrollTop = msgContainer.scrollHeight;
         }
+
+        (function() {
+            const toggleBtn = document.getElementById("toggle-sidebar");
+            const sidebar = document.getElementById("sidebar");
+            const main = document.getElementById("main-content");
+            if (toggleBtn && !toggleBtn.dataset.sellerSidebarBound) {
+                toggleBtn.dataset.sellerSidebarBound = "1";
+                toggleBtn.addEventListener("click", function(e) {
+                    e.stopImmediatePropagation();
+                    if (window.innerWidth < 768) {
+                        sidebar?.classList.toggle("sidebar-open");
+                    } else {
+                        sidebar?.classList.toggle("sidebar-hidden");
+                        main?.classList.toggle("main-expanded");
+                    }
+                }, true);
+            }
+            main?.addEventListener("click", function(e) {
+                if (window.innerWidth < 768 && sidebar?.classList.contains("sidebar-open") && !e.target.closest("#toggle-sidebar")) {
+                    sidebar.classList.remove("sidebar-open");
+                }
+            });
+        })();
     </script>
 </body>
 </html>

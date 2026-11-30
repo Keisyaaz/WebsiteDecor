@@ -259,9 +259,22 @@
                         @if($status == \App\Models\Consultation::STATUS_OFFER_RECEIVED || $status == \App\Models\Consultation::STATUS_UNDER_REVIEW || $status == \App\Models\Consultation::STATUS_WAITING_FINAL_PAYMENT || $status == \App\Models\Consultation::STATUS_COMPLETED || $status == \App\Models\Consultation::STATUS_REVISION_REQUESTED)
                             @php 
                                 $quote = $activeConsultation->quotes->first(); 
-                                $hasRequestedRevision = $activeConsultation->quotes->where('status', 'revision')->count() > 0;
+                                $usedRevisions = $activeConsultation->quotes->where('status', 'revision')->count();
+                                $maxRevisions = 3;
+                                $remainingRevisions = max(0, $maxRevisions - $usedRevisions);
+                                $hasRequestedRevision = $usedRevisions > 0;
                             @endphp
-                            @if($quote && $quote->status !== 'revision')
+                            @if($status == \App\Models\Consultation::STATUS_REVISION_REQUESTED)
+                                <div class="bg-amber-50/70 text-amber-900 px-6 py-5 rounded-2xl border border-amber-200 space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-sm font-bold">Revisi ke-{{ $usedRevisions }}/{{ $maxRevisions }} Sedang Diproses</span>
+                                        <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border bg-white text-amber-700 border-amber-200">
+                                            Sisa {{ $remainingRevisions }}/{{ $maxRevisions }}
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-amber-800/90 leading-relaxed">Desainer sedang memperbarui desain ruangan &amp; RAB sesuai catatan revisi Anda.</p>
+                                </div>
+                            @elseif($quote && $quote->status !== 'revision')
                                 <div class="flex flex-col gap-8 relative">
                                     @if($status == \App\Models\Consultation::STATUS_OFFER_RECEIVED)
                                         <div class="absolute -top-12 -right-4"><span class="text-[9px] font-black uppercase tracking-widest bg-red-500 text-white px-3 py-1.5 rounded-full shadow-sm">Baru</span></div>
@@ -269,6 +282,9 @@
                                     
                                     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                                         <div>
+                                            @if($quote->proposal_number)
+                                                <p class="text-[11px] font-semibold text-gray-500 mb-1">No. Surat RAB: <span class="text-gray-800 font-bold">{{ $quote->proposal_number }}</span></p>
+                                            @endif
                                             <h4 class="text-[10px] font-bold uppercase text-gray-500 tracking-widest mb-1">Total Anggaran Jasa</h4>
                                             <h3 class="text-3xl font-black text-[#B5733A]">Rp {{ number_format($quote->amount, 0, ',', '.') }}</h3>
                                         </div>
@@ -306,18 +322,33 @@
                                         <div class="flex flex-col md:flex-row gap-4">
                                             <form action="{{ route('customer.consultation.accept-offer', $activeConsultation->id) }}" method="POST" class="flex-1">
                                                 @csrf
-                                                <button type="submit" class="w-full bg-[#B5733A] text-white py-4 rounded-xl text-sm font-bold transition-colors hover:bg-[#9a6130] shadow-sm">Setujui Proposal & Bayar</button>
+                                                <button type="submit" class="w-full bg-[#B5733A] text-white py-4 rounded-xl text-sm font-bold transition-colors hover:bg-[#9a6130] shadow-sm">Setujui Proposal &amp; Bayar</button>
                                             </form>
-                                            <button type="button" onclick="document.getElementById('rev-{{ $activeConsultation->id }}').classList.toggle('hidden')" class="flex-1 py-4 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors shadow-sm">Minta Revisi</button>
+                                            @if($remainingRevisions > 0)
+                                                <button type="button" onclick="document.getElementById('rev-{{ $activeConsultation->id }}').classList.toggle('hidden')" class="flex-1 py-4 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors shadow-sm">
+                                                    Minta Revisi (Sisa {{ $remainingRevisions }}/{{ $maxRevisions }})
+                                                </button>
+                                            @else
+                                                <button type="button" disabled class="flex-1 py-4 rounded-xl border border-gray-200 bg-gray-100 text-sm font-bold text-gray-400 cursor-not-allowed">
+                                                    Kuota Revisi Habis ({{ $usedRevisions }}/{{ $maxRevisions }})
+                                                </button>
+                                            @endif
                                         </div>
-                                        
-                                        <div id="rev-{{ $activeConsultation->id }}" class="hidden mt-2 bg-gray-50 p-5 rounded-2xl border border-gray-200">
-                                            <form action="{{ route('customer.consultation.request-revision', $activeConsultation->id) }}" method="POST">
-                                                @csrf
-                                                <textarea name="revision_notes" rows="3" required placeholder="Tulis catatan revisi untuk desainer..." class="w-full bg-white border border-gray-200 rounded-xl p-4 text-sm mb-4 outline-none focus:border-[#B5733A] transition-colors"></textarea>
-                                                <button type="submit" class="w-full bg-[#B5733A] text-white hover:bg-[#9a6130] transition-colors py-3.5 rounded-xl text-sm font-bold">Kirim Revisi</button>
-                                            </form>
-                                        </div>
+
+                                        @if($remainingRevisions === 0)
+                                            <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 font-medium">
+                                                Batas maksimal 3 kali revisi telah tercapai. Silakan setujui penawaran final atau diskusikan langsung melalui chat.
+                                            </p>
+                                        @else
+                                            <div id="rev-{{ $activeConsultation->id }}" class="hidden mt-2 bg-gray-50 p-5 rounded-2xl border border-gray-200">
+                                                <form action="{{ route('customer.consultation.request-revision', $activeConsultation->id) }}" method="POST">
+                                                    @csrf
+                                                    <p class="text-xs font-semibold text-gray-600 mb-2.5">Permintaan Revisi ke-{{ $usedRevisions + 1 }} dari {{ $maxRevisions }} (Desain Ruangan / RAB)</p>
+                                                    <textarea name="revision_notes" rows="3" required placeholder="Jelaskan bagian desain ruangan atau rincian RAB yang ingin direvisi..." class="w-full bg-white border border-gray-200 rounded-xl p-4 text-sm mb-4 outline-none focus:border-[#B5733A] transition-colors"></textarea>
+                                                    <button type="submit" class="w-full bg-[#B5733A] text-white hover:bg-[#9a6130] transition-colors py-3.5 rounded-xl text-sm font-bold">Kirim Permintaan Revisi</button>
+                                                </form>
+                                            </div>
+                                        @endif
                                     @elseif($status == \App\Models\Consultation::STATUS_WAITING_FINAL_PAYMENT)
                                         @if($activeConsultation->payment_proof)
                                             <div class="bg-gray-50 text-gray-600 px-6 py-4 rounded-xl border border-gray-200 text-center">
@@ -366,7 +397,7 @@
 
                         <!-- Designer Info -->
                         <div class="px-8 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-4">
-                            <img src="{{ $activeConsultation->designer->designer_image ? asset('storage/'.$activeConsultation->designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($activeConsultation->designer->user->full_name) }}" 
+                            <img src="{{ $activeConsultation->designer->designer_image ? storage_url($activeConsultation->designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($activeConsultation->designer->user->full_name) }}" 
                                  class="w-10 h-10 rounded-xl object-cover border border-gray-200">
                             <div>
                                 <p class="text-xs font-black text-gray-900">{{ $activeConsultation->designer->user->full_name }}</p>

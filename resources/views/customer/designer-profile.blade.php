@@ -69,9 +69,8 @@
                 
                 <div class="space-y-4">
                     <div class="flex items-center gap-2">
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider {{ $designer->is_open ? 'bg-green-50 text-green-700 border border-green-200/50' : 'bg-red-50 text-red-700 border border-red-200/50' }}">
-                            <span class="w-1.5 h-1.5 rounded-full {{ $designer->is_open ? 'bg-green-500' : 'bg-red-500' }}"></span>
-                            {{ $designer->is_open ? 'Open for Projects' : 'Closed for Projects' }}
+                        <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap {{ $designer->is_open ? 'bg-green-50 text-green-600 border-green-200' : 'bg-red-50 text-red-600 border-red-200' }}">
+                            {{ $designer->is_open ? 'OPEN FOR PROJECTS' : 'CLOSED FOR PROJECTS' }}
                         </span>
                     </div>
                     <h1 class="text-4xl font-bold tracking-tighter">{{ $designer->studio_name ?? $designer->user->full_name }}</h1>
@@ -127,7 +126,7 @@
                     @if($canFreeChat)
                     <a href="{{ route('customer.designers.free-chat', $designer->id) }}" class="block w-full">
                         <button class="w-full bg-primary text-white py-5 rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all">
-                            Start Free Consultation 30 Menit
+                            Start Free Consultation 1 Menit 30 Detik
                         </button>
                     </a>
                     @else
@@ -263,7 +262,7 @@
                     @if($canFreeChat)
                     <a href="{{ route('customer.designers.free-chat', $designer->id) }}" class="block w-full">
                         <button class="w-full bg-primary text-white py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all">
-                            Start Free Consultation 30 Menit
+                            Start Free Consultation 1 Menit 30 Detik
                         </button>
                     </a>
                     @else

@@ -164,7 +164,7 @@
     const kbdHint = document.getElementById('decor-search-kbd');
     if (kbdHint) {
         const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-        kbdHint.textContent = isMac ? 'âŒ˜K' : 'Ctrl K';
+        kbdHint.textContent = isMac ? '⌘K' : 'Ctrl K';
     }
 
     const catalogBaseUrl = @json(route('customer.catalog'));

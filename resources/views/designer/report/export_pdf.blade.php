@@ -79,7 +79,7 @@
     <div class="footer">
         <p>Laporan dicetak pada: {{ date('d/m/Y H:i') }}</p>
         <p>Dokumen ini dihasilkan secara otomatis oleh DECOR Designer Portal.</p>
-        <p>Â© 2026 DECOR - All Rights Reserved</p>
+        <p>© 2026 DECOR - All Rights Reserved</p>
     </div>
 </body>
 </html>

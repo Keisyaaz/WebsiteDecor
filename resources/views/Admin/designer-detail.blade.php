@@ -40,25 +40,7 @@ $admin_role = "ADMIN";
         </div>
     @endif
 
-    @if(session('error'))
-        <div class="bg-red-50 border border-red-200 text-red-600 px-6 py-4 rounded-xl text-xs font-bold flex items-center">
-            <i data-feather="alert-circle" class="w-4 h-4 mr-3"></i>
-            {{ session('error') }}
-        </div>
-    @endif
-
-    @if($errors->any())
-        <div class="bg-red-50 border border-red-200 text-red-600 px-6 py-4 rounded-xl text-xs font-bold flex items-start">
-            <i data-feather="alert-circle" class="w-4 h-4 mr-3 mt-0.5"></i>
-            <div>
-                @foreach($errors->all() as $error)
-                    <div>{{ $error }}</div>
-                @endforeach
-            </div>
-        </div>
-    @endif
-
-    <!-- Breadcrumb (DESIGNER) -->
+    <!-- Breadcrumb -->
     <div class="flex items-center justify-between">
         <div class="flex items-center gap-2 text-xs font-bold text-gray-500">
             <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-1 hover:text-primary transition-colors"><i data-feather="home" class="w-3.5 h-3.5"></i> Dashboard</a>
@@ -77,7 +59,7 @@ $admin_role = "ADMIN";
     </div>
 
     @if(isset($isWarning) && $isWarning)
-    <!-- Banner Penonaktifan Akun (Muncul Otomatis saat Designer Status Warning) -->
+    <!-- Banner Audit & Suspensi (Muncul Otomatis saat Designer Status Warning) -->
     <div class="bg-amber-50/90 border border-amber-200 rounded-xl p-6 flex flex-col md:flex-row gap-6 items-center shadow-sm">
         <div class="flex items-start gap-4 flex-1">
             <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
@@ -85,15 +67,15 @@ $admin_role = "ADMIN";
             </div>
             <div>
                 <div class="flex items-center gap-2 mb-0.5">
-                    <h3 class="text-base font-bold text-amber-900">Status Desainer: Warning (Perlu Penonaktifan Akun)</h3>
-                    <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest bg-amber-200/70 text-amber-800">Penonaktifan Akun</span>
+                    <h3 class="text-base font-bold text-amber-900">Status Desainer: Warning (Perlu Tindakan Audit)</h3>
+                    <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest bg-amber-200/70 text-amber-800">Audit Required</span>
                 </div>
-                <p class="text-xs text-amber-700 leading-relaxed">Desainer ini belum memiliki proyek selesai atau membutuhkan evaluasi kepatuhan layanan. Anda dapat menjatuhkan penonaktifan akun (Suspensi Sementara 7 / 14 / 30 Hari).</p>
+                <p class="text-xs text-amber-700 leading-relaxed">Desainer ini belum memiliki proyek selesai atau membutuhkan evaluasi kepatuhan layanan. Anda dapat menjatuhkan sanksi Audit (Suspensi Sementara 7 / 14 / 30 Hari).</p>
             </div>
         </div>
         <div class="shrink-0">
             <button type="button" onclick="openAuditModal()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-sm">
-                <i data-feather="shield" class="w-4 h-4"></i> Nonaktifkan Akun
+                <i data-feather="shield" class="w-4 h-4"></i> Tindakan Audit
             </button>
         </div>
     </div>
@@ -251,7 +233,6 @@ $admin_role = "ADMIN";
                             <th class="py-3.5 px-6">Area & Durasi</th>
                             <th class="py-3.5 px-6">Estimasi Budget</th>
                             <th class="py-3.5 px-6">Status Kurasi</th>
-                            <th class="py-3.5 px-6 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 text-xs">
@@ -265,26 +246,13 @@ $admin_role = "ADMIN";
                                     'rejected' => 'bg-red-50 text-red-600 border-red-200',
                                     default => 'bg-gray-50 text-gray-600 border-gray-200'
                                 };
-                                $portPayload = [
-                                    'id' => $port->id,
-                                    'title' => $port->title,
-                                    'image' => $portImg,
-                                    'category' => $port->category ?: '-',
-                                    'budget' => $port->budget ?: '-',
-                                    'area' => $port->area ?: '-',
-                                    'duration' => $port->duration ?: '-',
-                                    'description' => $port->description ?: '-',
-                                    'status' => strtoupper($port->status ?? 'pending'),
-                                    'created' => optional($port->created_at)->format('d M Y H:i') ?? '-',
-                                    'from_consultation' => (bool) ($port->consultation_id ?? false),
-                                ];
                             @endphp
                             <tr class="hover:bg-gray-50/60 transition-colors designer-port-row" data-search="{{ strtolower($port->title . ' ' . $port->category) }}">
                                 <td class="py-3.5 px-6">
                                     <div class="flex items-center gap-3.5">
-                                        <img src="{{ $portImg }}" class="w-12 h-12 rounded-xl object-cover border border-gray-100 shrink-0 cursor-pointer hover:opacity-80 transition-opacity js-portfolio-detail" data-detail="{{ json_encode($portPayload) }}">
+                                        <img src="{{ $portImg }}" class="w-12 h-12 rounded-xl object-cover border border-gray-100 shrink-0">
                                         <div class="max-w-xs">
-                                            <div class="font-bold text-gray-900 truncate cursor-pointer hover:text-primary transition-colors js-portfolio-detail" data-detail="{{ json_encode($portPayload) }}">{{ $port->title }}</div>
+                                            <div class="font-bold text-gray-900 truncate">{{ $port->title }}</div>
                                             <div class="text-[10px] text-gray-500 line-clamp-1 mt-0.5">{{ $port->description }}</div>
                                         </div>
                                     </div>
@@ -304,20 +272,6 @@ $admin_role = "ADMIN";
                                         {{ strtoupper($port->status ?? 'PENDING') }}
                                     </span>
                                 </td>
-                                <td class="py-3.5 px-6">
-                                    <div class="flex items-center justify-end gap-1.5">
-                                        <button type="button" class="w-8 h-8 flex items-center justify-center rounded-lg bg-orange-50 text-primary hover:bg-orange-100 transition-colors js-portfolio-detail" data-detail="{{ json_encode($portPayload) }}" title="Lihat detail karya">
-                                            <i data-feather="eye" class="w-3.5 h-3.5"></i>
-                                        </button>
-                                        <form action="{{ route('admin.portfolio.delete', $port->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus karya &quot;{{ addslashes($port->title) }}&quot; dari portofolio desainer? Tindakan ini permanen.')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="w-8 h-8 flex items-center justify-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors" title="Hapus karya">
-                                                <i data-feather="trash-2" class="w-3.5 h-3.5"></i>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -328,6 +282,87 @@ $admin_role = "ADMIN";
             <div class="px-6 py-4 border-t border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div class="text-xs font-semibold text-gray-500" id="designerPortPageInfo">Menampilkan karya portofolio</div>
                 <div class="flex items-center gap-1.5" id="designerPortPagination"></div>
+            </div>
+        @endif
+    </div>
+
+    <!-- Riwayat Surat RAB & Penawaran (Pemantauan Audit Read-Only) -->
+    <div class="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/40">
+            <div>
+                <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <i data-feather="file-text" class="w-4 h-4 text-primary"></i>
+                    <span>Riwayat Surat RAB &amp; Penawaran</span>
+                </h3>
+                <p class="text-[11px] text-gray-500 mt-0.5">Nomor surat diterbitkan otomatis oleh sistem (read-only untuk keperluan audit).</p>
+            </div>
+            <span class="text-[10px] font-bold text-primary bg-[#FAF5EF] border border-[#E8D5B7] px-2.5 py-1 rounded-md uppercase tracking-wider w-fit">
+                {{ ($rabQuotes ?? collect())->count() }} Dokumen
+            </span>
+        </div>
+
+        @if(empty($rabQuotes) || $rabQuotes->isEmpty())
+            <div class="py-12 px-6 text-center text-xs text-gray-400">
+                Belum ada surat RAB atau penawaran yang diterbitkan oleh desainer ini.
+            </div>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs min-w-[720px]">
+                    <thead>
+                        <tr class="bg-gray-50/80 border-b border-gray-100 text-gray-500 font-semibold uppercase text-[10px] tracking-wider">
+                            <th class="py-3.5 pl-6 pr-4 whitespace-nowrap">No. Surat RAB</th>
+                            <th class="py-3.5 px-4">Proyek &amp; Klien</th>
+                            <th class="py-3.5 px-4 whitespace-nowrap">Nominal</th>
+                            <th class="py-3.5 px-4 whitespace-nowrap">Tanggal</th>
+                            <th class="py-3.5 px-4 whitespace-nowrap">Status</th>
+                            <th class="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">Berkas</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @foreach($rabQuotes as $q)
+                            @php
+                                $qStatusMap = [
+                                    'accepted' => ['label' => 'DISETUJUI', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+                                    'pending' => ['label' => 'MENUNGGU', 'class' => 'bg-amber-50 text-amber-700 border-amber-200'],
+                                    'revision' => ['label' => 'REVISI', 'class' => 'bg-amber-50 text-amber-700 border-amber-200'],
+                                    'rejected' => ['label' => 'DITOLAK', 'class' => 'bg-red-50 text-red-700 border-red-200'],
+                                ];
+                                $qBadge = $qStatusMap[$q->status] ?? ['label' => strtoupper((string) $q->status), 'class' => 'bg-gray-50 text-gray-600 border-gray-200'];
+                            @endphp
+                            <tr class="hover:bg-gray-50/60 transition-colors">
+                                <td class="py-3.5 pl-6 pr-4 font-mono font-bold text-gray-900 whitespace-nowrap">
+                                    {{ $q->proposal_number ?: '-' }}
+                                </td>
+                                <td class="py-3.5 px-4">
+                                    <div class="font-bold text-gray-900">{{ $q->consultation?->title ?: 'Konsultasi Desain' }}</div>
+                                    <div class="text-[11px] text-gray-500 mt-0.5">{{ $q->consultation?->customer?->user?->full_name ?? 'Klien' }}</div>
+                                </td>
+                                <td class="py-3.5 px-4 font-bold text-primary whitespace-nowrap">
+                                    Rp {{ number_format($q->amount, 0, ',', '.') }}
+                                </td>
+                                <td class="py-3.5 px-4 text-gray-500 whitespace-nowrap">
+                                    {{ $q->created_at?->format('d M Y') ?? '-' }}
+                                </td>
+                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider leading-tight border whitespace-nowrap {{ $qBadge['class'] }}">
+                                        {{ $qBadge['label'] }}
+                                    </span>
+                                </td>
+                                <td class="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
+                                    @if($q->items)
+                                        <a href="{{ route('consultation.download-rab.public', $q->id) }}" target="_blank"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:border-primary hover:text-primary text-[11px] font-semibold text-gray-700 transition-colors">
+                                            <i data-feather="download" class="w-3.5 h-3.5"></i>
+                                            <span>Unduh RAB</span>
+                                        </a>
+                                    @else
+                                        <span class="text-gray-400">-</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
             </div>
         @endif
     </div>
@@ -352,7 +387,7 @@ $admin_role = "ADMIN";
     </div>
 </div>
 
-<!-- ══════════ PENONAKTIFAN AKUN MODAL ══════════ -->
+<!-- ══════════ AUDIT / TEMPORARY BAN MODAL ══════════ -->
 <div id="auditModal" class="modal">
     <div class="bg-white w-full max-w-md p-7 rounded-2xl shadow-2xl scale-95 transition-transform duration-300 transform" id="auditModalContent">
         <form action="{{ route('admin.user.warn', $designer->user_id) }}" method="POST">
@@ -362,13 +397,13 @@ $admin_role = "ADMIN";
                     <i data-feather="shield" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">Penonaktifan Akun & Suspensi</h3>
+                    <h3 class="text-base font-bold text-gray-900">Tindakan Audit & Suspensi</h3>
                     <p class="text-[11px] text-gray-500">{{ $designer->user->full_name }} ({{ $designer->studio_name ?? 'Interior Designer' }})</p>
                 </div>
             </div>
 
             <div class="mb-4">
-                <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Pilih Jenis Tindakan</label>
+                <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Pilih Jenis Tindakan Audit</label>
                 <div class="grid grid-cols-2 gap-2.5">
                     <label class="cursor-pointer">
                         <input type="radio" name="duration" value="7" class="peer hidden" checked>
@@ -398,114 +433,17 @@ $admin_role = "ADMIN";
             </div>
 
             <div class="mb-6">
-                <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Alasan Penonaktifan</label>
+                <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Alasan Audit / Suspensi</label>
                 <textarea name="reason" required class="w-full h-28 p-3.5 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-gray-50" placeholder="Contoh: Desainer tidak merespon konsultasi klien atau sedang dalam peninjauan kualitas layanan..."></textarea>
             </div>
 
             <div class="flex gap-3 justify-end">
                 <button type="button" onclick="closeAuditModal()" class="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-bold text-xs hover:bg-gray-200 transition-colors">Batal</button>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs hover:bg-amber-700 transition-colors shadow-sm">Terapkan Tindakan</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs hover:bg-amber-700 transition-colors shadow-sm">Terapkan Sanksi Audit</button>
             </div>
         </form>
     </div>
 </div>
-
-<!-- ══════════ DETAIL KARYA PORTOFOLIO MODAL ══════════ -->
-<div id="portfolioDetailModal" class="modal">
-    <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row max-h-[90vh] scale-95 transition-transform duration-300" id="portfolioDetailContent">
-        <div class="w-full md:w-1/2 bg-gray-100 relative min-h-[240px]">
-            <img id="pfImage" src="" alt="" class="w-full h-full object-cover">
-            <div class="absolute top-4 left-4">
-                <span id="pfStatus" class="inline-flex px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-widest bg-white/90 text-gray-700 shadow-sm"></span>
-            </div>
-        </div>
-        <div class="w-full md:w-1/2 p-6 overflow-y-auto relative">
-            <button type="button" onclick="closePortfolioDetail()" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors">
-                <i data-feather="x" class="w-4 h-4"></i>
-            </button>
-            <div class="text-[10px] font-mono font-bold text-primary mb-1" id="pfId"></div>
-            <h3 class="text-lg font-bold text-gray-900 pr-8 leading-snug" id="pfTitle"></h3>
-            <div class="text-xl font-black text-primary mt-1.5" id="pfBudget"></div>
-
-            <div class="grid grid-cols-2 gap-3 mt-5">
-                <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Kategori</div>
-                    <div class="text-xs font-bold text-gray-900" id="pfCategory"></div>
-                </div>
-                <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Area</div>
-                    <div class="text-xs font-bold text-gray-900" id="pfArea"></div>
-                </div>
-                <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Durasi</div>
-                    <div class="text-xs font-bold text-gray-900" id="pfDuration"></div>
-                </div>
-                <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Sumber</div>
-                    <div class="text-xs font-bold text-gray-900" id="pfSource"></div>
-                </div>
-            </div>
-
-            <div class="mt-4 bg-gray-50 border border-gray-100 rounded-xl p-4">
-                <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Deskripsi Karya</div>
-                <div class="max-h-48 overflow-y-auto pr-1">
-                    <p class="text-xs text-gray-600 leading-relaxed whitespace-pre-line" id="pfDesc"></p>
-                </div>
-            </div>
-
-            <div class="mt-3 text-[10px] font-semibold text-gray-400" id="pfCreated"></div>
-
-            <form id="pfDeleteForm" method="POST" class="mt-5" onsubmit="return confirm('Hapus karya ini dari portofolio desainer? Tindakan ini permanen.')">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="w-full flex items-center justify-center gap-2 py-3 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition-colors">
-                    <i data-feather="trash-2" class="w-3.5 h-3.5"></i> Hapus Karya Ini
-                </button>
-            </form>
-        </div>
-    </div>
-</div>
-
-<script>
-    feather.replace({ 'stroke-width': 2 });
-
-    function openPortfolioDetail(data) {
-        document.getElementById('pfId').textContent = 'PTF-' + String(data.id).padStart(3, '0');
-        document.getElementById('pfTitle').textContent = data.title || '-';
-        document.getElementById('pfBudget').textContent = data.budget && data.budget !== '-' ? data.budget : 'Budget belum diisi';
-        document.getElementById('pfCategory').textContent = data.category || '-';
-        document.getElementById('pfArea').textContent = data.area || '-';
-        document.getElementById('pfDuration').textContent = data.duration || '-';
-        document.getElementById('pfSource').textContent = data.from_consultation ? 'Proyek konsultasi' : 'Upload manual';
-        document.getElementById('pfDesc').textContent = data.description || '-';
-        document.getElementById('pfCreated').textContent = 'Diunggah: ' + (data.created || '-');
-        document.getElementById('pfStatus').textContent = data.status || '-';
-        document.getElementById('pfImage').src = data.image || '';
-        document.getElementById('pfDeleteForm').action = '{{ url('/admin/portfolio') }}/' + data.id;
-
-        const modal = document.getElementById('portfolioDetailModal');
-        const content = document.getElementById('portfolioDetailContent');
-        modal.classList.add('show');
-        setTimeout(() => content.classList.remove('scale-95'), 10);
-    }
-
-    function closePortfolioDetail() {
-        const modal = document.getElementById('portfolioDetailModal');
-        const content = document.getElementById('portfolioDetailContent');
-        content.classList.add('scale-95');
-        setTimeout(() => modal.classList.remove('show'), 200);
-    }
-
-    document.querySelectorAll('.js-portfolio-detail').forEach(function (el) {
-        el.addEventListener('click', function () {
-            try {
-                openPortfolioDetail(JSON.parse(el.dataset.detail));
-            } catch (e) {
-                console.error('payload portofolio tidak valid', e);
-            }
-        });
-    });
-</script>
 
 <script>
     feather.replace({ 'stroke-width': 2 });

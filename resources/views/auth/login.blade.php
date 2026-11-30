@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DECOR — Sign In</title>
+    <title>DECOR — Login</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -75,7 +75,7 @@
     <div class="relative z-10 w-full max-w-5xl rounded-3xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.4)] border border-white/15 grid grid-cols-1 lg:grid-cols-12 animate-fade-up">
 
         <!-- LEFT SIDE: TRANSPARENT FROSTED SHOWCASE -->
-        <aside class="order-2 lg:order-1 lg:col-span-6 bg-[#1A110B]/55 backdrop-blur-md text-white p-6 sm:p-9 lg:p-10 flex flex-col justify-between gap-6 lg:gap-8">
+        <aside class="lg:col-span-6 bg-[#1A110B]/55 backdrop-blur-md text-white p-7 sm:p-9 lg:p-10 flex flex-col justify-between gap-8">
             <div class="flex items-center justify-between">
                 <a href="{{ url('/') }}" class="inline-flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center shadow-lg shadow-primary/30">
@@ -95,38 +95,38 @@
             <div class="space-y-4">
                 <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/25 border border-primary/40 text-[11px] font-semibold text-amber-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse"></span>
-                    <span id="showcaseBadge">For Customers</span>
+                    <span id="showcaseBadge">Untuk Customer</span>
                 </div>
                 <h2 id="showcaseTitle" class="text-2xl sm:text-3xl font-bold leading-snug tracking-tight text-white">
-                    Discover Furniture &amp; Design Your Dream Space.
+                    Temukan Mebel &amp; Desain Ruang Impianmu.
                 </h2>
                 <p id="showcaseDesc" class="text-xs text-white/75 leading-relaxed max-w-sm">
-                    Shop curated collections, design your room in Design Lab, and consult directly with designers.
+                    Belanja koleksi terkurasi, rancang ruangan di Design Lab, dan konsultasi langsung dengan desainer.
                 </p>
 
-                <div class="hidden lg:grid grid-cols-3 gap-2.5 pt-2">
+                <div class="grid grid-cols-3 gap-2.5 pt-2">
                     <button type="button" onclick="setShowcase(0)" data-showcase-idx="0"
                         class="showcase-card active text-left bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl p-3 transition-all cursor-pointer">
                         <i class="fa-solid fa-bag-shopping text-amber-300 text-xs mb-1.5 block"></i>
                         <p class="text-[11px] font-semibold text-white">Customer</p>
-                        <p class="text-[10px] text-white/65 mt-0.5 truncate">Shop &amp; Lab</p>
+                        <p class="text-[10px] text-white/65 mt-0.5 truncate">Belanja &amp; Lab</p>
                     </button>
                     <button type="button" onclick="setShowcase(1)" data-showcase-idx="1"
                         class="showcase-card text-left bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl p-3 transition-all cursor-pointer">
                         <i class="fa-solid fa-store text-amber-300 text-xs mb-1.5 block"></i>
                         <p class="text-[11px] font-semibold text-white">Seller</p>
-                        <p class="text-[10px] text-white/65 mt-0.5 truncate">Furniture Catalog</p>
+                        <p class="text-[10px] text-white/65 mt-0.5 truncate">Katalog Mebel</p>
                     </button>
                     <button type="button" onclick="setShowcase(2)" data-showcase-idx="2"
                         class="showcase-card text-left bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl p-3 transition-all cursor-pointer">
                         <i class="fa-solid fa-pen-ruler text-amber-300 text-xs mb-1.5 block"></i>
                         <p class="text-[11px] font-semibold text-white">Designer</p>
-                        <p class="text-[10px] text-white/65 mt-0.5 truncate">360° Consultation</p>
+                        <p class="text-[10px] text-white/65 mt-0.5 truncate">Konsultasi 360°</p>
                     </button>
                 </div>
             </div>
 
-            <div class="hidden lg:flex items-center justify-between text-[11px] text-white/55 pt-4 border-t border-white/10">
+            <div class="flex items-center justify-between text-[11px] text-white/55 pt-4 border-t border-white/10">
                 <span>&copy; 2026 DECOR</span>
                 <div class="flex items-center gap-1.5" aria-label="Showcase progress">
                     <span class="showcase-dot w-4 h-1.5 rounded-full bg-amber-300 transition-all"></span>
@@ -137,21 +137,12 @@
         </aside>
 
         <!-- RIGHT SIDE: LOGIN FORM (IN THE SAME FRAME) -->
-        <main class="order-1 lg:order-2 lg:col-span-6 bg-white p-7 sm:p-9 lg:p-10 flex flex-col justify-center">
+        <main class="lg:col-span-6 bg-white p-7 sm:p-9 lg:p-10 flex flex-col justify-center">
             <div class="space-y-5">
-                <div class="flex items-center gap-2.5 lg:hidden mb-1">
-                    <div class="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center shadow-md shadow-primary/25">
-                        <i class="fa-solid fa-couch text-xs"></i>
-                    </div>
-                    <div>
-                        <span class="font-heading text-base font-bold tracking-[0.22em] text-gray-900 block leading-none">DECOR</span>
-                        <span class="text-[9px] text-gray-400 tracking-widest uppercase">Interior Ecosystem</span>
-                    </div>
-                </div>
                 <div class="space-y-1">
                     <p class="text-[10px] font-bold text-primary uppercase tracking-widest">Welcome Back</p>
-                    <h1 class="text-2xl font-bold text-gray-900 tracking-tight">Sign In to Your Account</h1>
-                    <p class="text-xs text-gray-500">Enter your email and password to continue.</p>
+                    <h1 class="text-2xl font-bold text-gray-900 tracking-tight">Masuk ke Akun</h1>
+                    <p class="text-xs text-gray-500">Masukkan email dan password untuk melanjutkan.</p>
                 </div>
 
                 @if ($errors->any())
@@ -175,7 +166,7 @@
                             </span>
                             <input type="email" id="email" name="email" value="{{ old('email') }}"
                                 class="w-full h-11 bg-white border border-gray-200 rounded-xl pl-10 pr-4 text-xs font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
-                                placeholder="name@email.com" required autofocus>
+                                placeholder="nama@email.com" required autofocus>
                         </div>
                     </div>
 
@@ -183,7 +174,7 @@
                         <div class="flex items-center justify-between">
                             <label for="password" class="block text-xs font-semibold text-gray-700">Password</label>
                             <a href="{{ route('password.request') }}" class="text-[11px] font-semibold text-primary hover:underline">
-                                Forgot password?
+                                Lupa password?
                             </a>
                         </div>
                         <div class="relative">
@@ -193,7 +184,7 @@
                             <input type="password" id="password" name="password"
                                 class="w-full h-11 bg-white border border-gray-200 rounded-xl pl-10 pr-10 text-xs font-medium text-gray-800 placeholder-gray-400 tracking-[0.2em] focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
                                 placeholder="••••••••••" required>
-                            <button type="button" onclick="togglePassword()" aria-label="Show password"
+                            <button type="button" onclick="togglePassword()" aria-label="Tampilkan password"
                                 class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-primary transition-colors">
                                 <i class="fa-solid fa-eye-slash text-xs" id="togglePasswordIcon"></i>
                             </button>
@@ -201,7 +192,7 @@
                     </div>
 
                     <button type="submit" id="loginSubmitBtn" class="w-full h-11 bg-primary hover:bg-primary-dark text-white font-semibold text-xs rounded-xl transition-all flex justify-center items-center gap-2 shadow-md shadow-primary/20 cursor-pointer">
-                        <span id="loginBtnText">Sign In</span>
+                        <span id="loginBtnText">Masuk</span>
                         <i class="fa-solid fa-arrow-right text-[11px]" id="loginBtnIcon"></i>
                     </button>
                 </form>
@@ -209,11 +200,11 @@
                 <!-- Demo Credentials (Compact 2x2 Click-to-Fill) -->
                 <div class="pt-4 border-t border-gray-100 space-y-2.5">
                     <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Quick Demo Access</span>
-                        <span id="demoFillStatus" class="text-[10px] text-gray-400 transition-colors">Click to autofill</span>
+                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Akses Demo Cepat</span>
+                        <span id="demoFillStatus" class="text-[10px] text-gray-400 transition-colors">Klik untuk isi otomatis</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="fillDemo('admin@decor.com', 'admin123', this)"
+                        <button type="button" onclick="fillDemo('admin@decor.com', 'password', this)"
                             class="demo-card text-left p-2.5 rounded-xl bg-gray-50 hover:bg-amber-50/70 border border-gray-100 hover:border-primary/30 transition-all group cursor-pointer">
                             <span class="block text-[10px] font-bold text-primary">Administrator</span>
                             <span class="block text-[11px] font-mono text-gray-600 truncate mt-0.5">admin@decor.com</span>
@@ -238,9 +229,9 @@
 
                 <div class="pt-3 border-t border-gray-100 text-center">
                     <p class="text-xs text-gray-500">
-                        Don't have an account?
+                        Belum punya akun?
                         <a href="{{ route('role.selection') }}" class="font-semibold text-primary hover:underline ml-1">
-                            Sign Up Now <i class="fa-solid fa-arrow-right text-[10px] ml-0.5"></i>
+                            Daftar Sekarang <i class="fa-solid fa-arrow-right text-[10px] ml-0.5"></i>
                         </a>
                     </p>
                 </div>
@@ -282,7 +273,7 @@
                 cardEl.classList.add('border-primary', 'bg-amber-50/70');
             }
             if (statusEl) {
-                statusEl.textContent = 'Account ready to sign in!';
+                statusEl.textContent = 'Akun siap login!';
                 statusEl.classList.remove('text-gray-400');
                 statusEl.classList.add('text-primary', 'font-semibold');
             }
@@ -290,19 +281,19 @@
 
         const showcaseItems = [
             {
-                badge: 'For Customers',
-                title: 'Discover Furniture & Design Your Dream Space.',
-                desc: 'Shop curated collections, design your room in Design Lab, and consult directly with designers.'
+                badge: 'Untuk Customer',
+                title: 'Temukan Mebel & Desain Ruang Impianmu.',
+                desc: 'Belanja koleksi terkurasi, rancang ruangan di Design Lab, dan konsultasi langsung dengan desainer.'
             },
             {
-                badge: 'For Seller Partners',
-                title: 'Manage Your Catalog & Sales in One Place.',
-                desc: 'Track orders, set up promo vouchers, and reach customers as well as interior projects.'
+                badge: 'Untuk Seller Partner',
+                title: 'Kelola Katalog & Penjualan Lebih Rapi.',
+                desc: 'Pantau pesanan, atur promo voucher, dan jangkau pelanggan maupun proyek interior.'
             },
             {
-                badge: 'For Interior Designers',
-                title: 'Showcase 360° Portfolios & Manage Clients.',
-                desc: 'Receive consultations, build project budgets, and collaborate directly with clients.'
+                badge: 'Untuk Interior Designer',
+                title: 'Tampilkan Portofolio 360° & Kelola Klien.',
+                desc: 'Terima konsultasi, susun RAB proyek, dan kolaborasi langsung bersama pelanggan.'
             }
         ];
 
@@ -345,7 +336,7 @@
             if (btn && txt && icon) {
                 btn.disabled = true;
                 btn.classList.add('opacity-80', 'cursor-wait');
-                txt.textContent = 'Processing...';
+                txt.textContent = 'Memproses...';
                 icon.className = 'fa-solid fa-circle-notch fa-spin text-xs';
             }
         });

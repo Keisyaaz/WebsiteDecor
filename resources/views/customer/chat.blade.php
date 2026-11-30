@@ -89,6 +89,16 @@
                         </button>
                     </form>
                 @endif
+                @if(!$activeConsultation->is_chat_expired)
+                    {{-- Sesi bisa diakhiri lebih awal; timer tetap berjalan bila dibiarkan. --}}
+                    <form action="{{ route('customer.consultation.end-chat', $activeConsultation->id) }}" method="POST" class="shrink-0"
+                          onsubmit="return confirm('Akhiri sesi chat sekarang? Sisa waktu tidak bisa dipakai lagi.')">
+                        @csrf
+                        <button type="submit" class="flex items-center gap-1.5 bg-white text-red-500 border border-red-100 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-50 hover:border-red-200 transition-colors">
+                            <i class="fa-solid fa-stop"></i> Akhiri
+                        </button>
+                    </form>
+                @endif
             @endif
             <div class="flex items-center space-x-3 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-100">
                 <span class="text-[10px] font-black uppercase tracking-widest text-gray-600">{{ Auth::user()->full_name }}</span>
@@ -105,7 +115,7 @@
                 <!-- Designer Card -->
                 <div class="bg-white rounded-[24px] p-8 flex flex-col items-center text-center shadow-sm border border-gray-100 relative">
                     <div class="relative mb-4">
-                        <img src="{{ $activeConsultation->designer->designer_image ? asset('storage/'.$activeConsultation->designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($activeConsultation->designer->user->full_name).'&background=B5733A&color=fff' }}" class="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md">
+                        <img src="{{ $activeConsultation->designer->designer_image ? storage_url($activeConsultation->designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($activeConsultation->designer->user->full_name).'&background=B5733A&color=fff' }}" class="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md">
                         <div class="absolute bottom-1 right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full"></div>
                     </div>
                     <p class="text-[9px] font-black text-primary uppercase tracking-[0.2em] mb-2">Desainer</p>
@@ -226,7 +236,7 @@
                                 <div class="max-w-[70%] p-2 rounded-[24px] {{ $item->sender_id == Auth::id() ? 'bg-primary/5 border border-primary/20 rounded-bl-[24px]' : 'bg-white border border-gray-100 rounded-br-[24px]' }} flex flex-col gap-2">
                                     <div class="grid {{ count($item->images) > 1 ? 'grid-cols-2' : 'grid-cols-1' }} gap-1 overflow-hidden rounded-xl">
                                         @foreach($item->images as $img)
-                                            @php $fileUrl = str_starts_with($img->file_url, 'http') ? $img->file_url : asset('storage/' . $img->file_url); @endphp
+                                            @php $fileUrl = $img->file_url; @endphp
                                             <a href="{{ $fileUrl }}" data-fancybox="gallery-{{ $item->time->timestamp }}" class="block {{ count($item->images) > 1 ? 'aspect-square' : '' }}">
                                                 <img src="{{ $fileUrl }}" class="w-full h-full object-cover hover:opacity-90 transition-opacity {{ count($item->images) == 1 ? 'max-w-xs max-h-60 rounded-xl' : '' }}">
                                             </a>
@@ -238,10 +248,14 @@
                         @elseif($item->type == 'attachment')
                             <div class="flex {{ $item->data->uploaded_by == Auth::id() ? 'justify-end' : 'justify-start' }}">
                                 <div class="max-w-[70%] p-2 rounded-[24px] {{ $item->data->uploaded_by == Auth::id() ? 'bg-primary/5 border border-primary/20 rounded-bl-[24px]' : 'bg-white border border-gray-100 rounded-br-[24px]' }} flex flex-col items-center gap-2">
-                                    @php $fileUrl = str_starts_with($item->data->file_url, 'http') ? $item->data->file_url : asset('storage/' . $item->data->file_url); @endphp
+                                    @php
+                                        $fileUrl = $item->data->file_url;
+                                        $fileName = basename(parse_url($fileUrl, PHP_URL_PATH) ?? '');
+                                        $isPdf = str_contains(strtolower($fileName), '.pdf');
+                                    @endphp
                                     <div class="flex items-center gap-3 px-4 py-2">
-                                        <i class="fa-solid fa-file-pdf text-2xl text-red-500"></i>
-                                        <a href="{{ $fileUrl }}" target="_blank" class="text-xs font-bold text-primary hover:underline line-clamp-1">Attachment File</a>
+                                        <i class="fa-solid {{ $isPdf ? 'fa-file-pdf text-red-500' : 'fa-file-lines text-primary' }} text-2xl"></i>
+                                        <a href="{{ $fileUrl }}" target="_blank" rel="noopener" class="text-xs font-bold text-primary hover:underline line-clamp-1" title="{{ $fileName }}">{{ $fileName !== '' ? $fileName : 'Attachment File' }}</a>
                                     </div>
                                     <span class="text-[8px] text-gray-400 font-bold px-2 w-full text-right">{{ $item->data->created_at->format('H:i') }}</span>
                                 </div>
@@ -357,7 +371,7 @@
                 <div class="flex-1 overflow-y-auto p-6 space-y-4 custom-scroll">
                     @forelse($activeConsultation->attachments as $attachment)
                         @php 
-                            $fileUrl = str_starts_with($attachment->file_url, 'http') ? $attachment->file_url : asset('storage/'.$attachment->file_url); 
+                            $fileUrl = str_starts_with($attachment->file_url, 'http') ? $attachment->file_url : asset('storage/'.$attachment->file_url);
                         @endphp
                         <div class="flex items-start gap-4 p-4 bg-gray-50 rounded-2xl border border-gray-100 hover:border-primary/30 transition-colors group">
                             <div class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 {{ $attachment->file_type == 'image' || str_contains($attachment->file_url, 'image') ? 'bg-black overflow-hidden' : 'bg-red-50 text-red-500' }}">
