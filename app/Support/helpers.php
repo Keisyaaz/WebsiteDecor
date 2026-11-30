@@ -31,15 +31,16 @@ if (! function_exists('storage_url')) {
         }
 
         // Sebagian data hanya menyimpan path relatif disk "public" tanpa
-        // prefix "storage/" (mis. "designers/portfolios/x.jpg"). Tanpa prefix
-        // tersebut URL yang dihasilkan akan 404, jadi tambahkan bila belum ada.
+        // prefix "storage/" (mis. "designers/portfolios/x.jpg"). Buang prefix
+        // itu bila ada, lalu arahkan ke /media/ yang dilayani Laravel dengan
+        // header CORS (dibutuhkan app mobile/Flutter Web).
         $relative = ltrim($path, '/');
 
-        if ($relative !== '' && ! str_starts_with($relative, 'storage/')) {
-            $relative = 'storage/' . $relative;
+        if (str_starts_with($relative, 'storage/')) {
+            $relative = substr($relative, strlen('storage/'));
         }
 
-        return asset($relative);
+        return asset('media/' . $relative);
     }
 }
 

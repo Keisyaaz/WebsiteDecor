@@ -83,7 +83,7 @@ class CustomerController extends Controller
                 'title' => $product->name,
                 'quote' => $meta !== '' ? $quote . ' - ' . $meta : $quote,
                 'image' => $image
-                    ? (str_starts_with($image, 'http') ? $image : asset('storage/' . $image))
+                    ? (str_starts_with($image, 'http') ? $image : storage_url($image))
                     : asset('images/aesthetic/living.jpg'),
                 'url' => route('customer.product-detail', $product->id),
                 'alt' => $product->name,
@@ -197,7 +197,7 @@ class CustomerController extends Controller
                     'name' => $name,
                     'meta' => $designer->specialty ?? 'Interior Architecture',
                     'thumb' => $image
-                        ? (str_starts_with($image, 'http') ? $image : asset('storage/' . $image))
+                        ? (str_starts_with($image, 'http') ? $image : storage_url($image))
                         : 'https://ui-avatars.com/api/?name=' . urlencode($name) . '&background=B5733A&color=fff&size=96',
                     'url' => route('customer.designer.profile', $designer->id),
                 ];
@@ -220,7 +220,7 @@ class CustomerController extends Controller
             'meta' => $meta !== '' ? $meta : 'DECOR',
             'price' => 'Rp ' . number_format($product->price ?? 0, 0, ',', '.'),
             'thumb' => $image
-                ? (str_starts_with($image, 'http') ? $image : asset('storage/' . $image))
+                ? (str_starts_with($image, 'http') ? $image : storage_url($image))
                 : asset('images/aesthetic/living.jpg'),
             'url' => route('customer.product-detail', $product->id),
         ];

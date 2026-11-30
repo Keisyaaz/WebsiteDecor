@@ -81,7 +81,8 @@ class AppRelease
                 (int) $disk->size($path),
                 (int) $disk->lastModified($path),
                 $disk->path($path),
-                storage_url(self::DIRECTORY . '/' . rawurlencode(basename($path)))
+                // APK tidak butuh CORS, jadi tetap dilayani statis oleh web server.
+                asset('storage/' . self::DIRECTORY . '/' . rawurlencode(basename($path)))
             ))
             ->all();
     }

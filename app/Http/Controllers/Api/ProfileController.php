@@ -95,7 +95,7 @@ class ProfileController extends Controller
                 'full_name' => $user->full_name,
                 'phone' => $customer->phone,
                 'address' => $request->address,
-                'profile_image' => $customer->profile_image ? asset('storage/' . $customer->profile_image) : null,
+                'profile_image' => $customer->profile_image ? storage_url($customer->profile_image) : null,
             ]
         ]);
     }

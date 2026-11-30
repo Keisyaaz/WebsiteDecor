@@ -53,11 +53,11 @@ class User extends Authenticatable
     public function getAvatarUrlAttribute()
     {
         if ($this->role === 'customer' && $this->customer && $this->customer->profile_image) {
-            return asset('storage/' . $this->customer->profile_image);
+            return storage_url($this->customer->profile_image);
         }
 
         if ($this->role === 'seller' && $this->seller && $this->seller->store_image) {
-            return asset('storage/' . $this->seller->store_image);
+            return storage_url($this->seller->store_image);
         }
 
         return 'https://api.dicebear.com/7.x/avataaars/svg?seed=' . urlencode($this->username);

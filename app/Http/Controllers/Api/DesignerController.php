@@ -34,8 +34,8 @@ class DesignerController extends Controller
                     'projects_completed' => $designer->consultations()->where('status', 4)->count(),
                     'average_project_duration' => $designer->average_project_duration,
                     'rating' => (double) $designer->average_rating,
-                    'image' => $designer->designer_image ? asset('storage/' . $designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($designer->user->full_name).'&background=B5733A&color=fff',
-                    'banner' => $designer->banner_image ? asset('storage/' . $designer->banner_image) : null,
+                    'image' => $designer->designer_image ? storage_url($designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($designer->user->full_name).'&background=B5733A&color=fff',
+                    'banner' => $designer->banner_image ? storage_url($designer->banner_image) : null,
                     'portfolios' => $designer->portfolios->map(function($portfolio) {
                         return [
                             'id' => $portfolio->id,
@@ -111,8 +111,8 @@ class DesignerController extends Controller
                 'projects_completed' => $designer->consultations()->where('status', 4)->count(),
                 'average_project_duration' => $designer->average_project_duration,
                 'rating' => (double) $designer->average_rating,
-                'image' => $designer->designer_image ? asset('storage/' . $designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($designer->user->full_name).'&background=B5733A&color=fff',
-                'banner' => $designer->banner_image ? asset('storage/' . $designer->banner_image) : null,
+                'image' => $designer->designer_image ? storage_url($designer->designer_image) : 'https://ui-avatars.com/api/?name='.urlencode($designer->user->full_name).'&background=B5733A&color=fff',
+                'banner' => $designer->banner_image ? storage_url($designer->banner_image) : null,
                 'portfolios' => $designer->portfolios->map(function($portfolio) {
                     return [
                         'id' => $portfolio->id,

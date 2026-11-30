@@ -29,6 +29,17 @@ Route::get('/download', function () {
     ]);
 })->name('download');
 
+/*
+ * Berkas publik dari disk "public" untuk konsumen lintas-origin (app mobile /
+ * Flutter Web). /storage/ dilayani langsung oleh web server sehingga tidak
+ * pernah melewati Laravel dan tidak mendapat header CORS; browser lalu
+ * memblokir gambar yang dimuat lewat fetch/CanvasKit. Jalur ini melewati
+ * Laravel supaya header CORS bisa dipasang.
+ */
+Route::get('/media/{path}', [\App\Http\Controllers\MediaController::class, 'show'])
+    ->where('path', '.*')
+    ->name('media.show');
+
 // Jalur AI murni ke Controller
 
 // PUBLIC INVOICE ROUTE

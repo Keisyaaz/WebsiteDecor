@@ -306,7 +306,7 @@ class AiDesignController extends Controller
             );
         }
 
-        $outputUrl = asset('storage/' . $filename);
+        $outputUrl = storage_url($filename);
 
         // Label yang ditampilkan ke user
         $roomLabels = [

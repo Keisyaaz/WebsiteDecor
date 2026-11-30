@@ -136,7 +136,7 @@ class Consultation extends Model
         if (str_starts_with($value, 'http')) {
             return $value;
         }
-        return asset('storage/' . $value);
+        return storage_url($value);
     }
 
     // EXACT MAPPING FROM MOBILE APP (consultation_model.dart)

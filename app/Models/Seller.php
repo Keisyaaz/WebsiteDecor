@@ -49,7 +49,7 @@ class Seller extends Model
     public function getStoreImageUrlAttribute()
     {
         if ($this->store_image) {
-            return asset('storage/' . $this->store_image);
+            return storage_url($this->store_image);
         }
         return 'https://api.dicebear.com/7.x/avataaars/svg?seed=' . urlencode($this->store_name ?? 'seller');
     }
@@ -57,7 +57,7 @@ class Seller extends Model
     public function getStoreBannerUrlAttribute()
     {
         if ($this->store_banner) {
-            return asset('storage/' . $this->store_banner);
+            return storage_url($this->store_banner);
         }
         return 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=1400';
     }
