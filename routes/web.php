@@ -13,9 +13,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::get('/', function () {
-    return view('customer.homepage'); // Homepage utama DECOR
-})->name('homepage');
+Route::get('/', [CustomerController::class, 'index'])->name('homepage');
 
 Route::get('/choose-role', function () {
     return view('role-selection');
@@ -64,6 +62,7 @@ Route::get('/register/{role}', function ($role) {
 Route::prefix('customer')->name('customer.')->group(function () {
     Route::get('/homepage', [CustomerController::class, 'index'])->name('homepage');
     Route::get('/catalog', [CustomerController::class, 'catalog'])->name('catalog');
+    Route::get('/search/suggest', [CustomerController::class, 'searchSuggest'])->name('search.suggest');
     Route::get('/product/{id}', [CustomerController::class, 'productDetail'])->name('product-detail');
     Route::get('/designers', [CustomerController::class, 'designers'])->name('designers');
     Route::get('/designer/{id}', [CustomerController::class, 'designerProfile'])->name('designer.profile');

@@ -147,9 +147,14 @@
         <div class="content-container px-6 pb-16 grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-12">
 
            <form action="{{ route('customer.catalog') }}" method="GET" id="filterForm">
+    @php
+        $activeCategories = array_values(array_filter((array) request('category'), fn ($value) => filled($value)));
+    @endphp
     <!-- Tetap simpan pencarian & kategori yang aktif agar tidak hilang -->
     <input type="hidden" name="search" value="{{ request('search') }}">
-    <input type="hidden" name="category" value="{{ request('category') }}">
+    @foreach ($activeCategories as $activeCategory)
+        <input type="hidden" name="category[]" value="{{ $activeCategory }}">
+    @endforeach
 
     <aside class="space-y-8 pt-2">
         <!-- CATEGORIES (Tetap Link) -->
@@ -159,7 +164,7 @@
         <!-- TOMBOL ALL PRODUCTS (Tambahkan kembali di sini) -->
         <a href="{{ route('customer.catalog', request()->except('category')) }}" 
            class="flex items-center justify-between group cursor-pointer">
-            <span class="text-[13px] {{ !request('category') ? 'font-bold text-primary' : 'text-gray-600' }} group-hover:text-primary transition-all">
+            <span class="text-[13px] {{ $activeCategories === [] ? 'font-bold text-primary' : 'text-gray-600' }} group-hover:text-primary transition-all">
                 All Products
             </span>
         </a>
@@ -167,7 +172,7 @@
         @foreach ($categories as $cat)
         <a href="{{ route('customer.catalog', array_merge(request()->query(), ['category' => $cat->name])) }}" 
            class="flex items-center justify-between group cursor-pointer">
-            <span class="text-[13px] {{ request('category') == $cat->name ? 'font-bold text-primary' : 'text-gray-600' }} group-hover:text-primary transition-all">
+            <span class="text-[13px] {{ in_array($cat->name, $activeCategories) ? 'font-bold text-primary' : 'text-gray-600' }} group-hover:text-primary transition-all">
                 {{ $cat->name }}
             </span>
         </a>

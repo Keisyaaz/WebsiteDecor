@@ -26,7 +26,204 @@ class CustomerController extends Controller
             ->where('status', 'approved')
             ->take(3)
             ->get();
-        return view('customer.homepage', compact('featuredDesigners'));
+
+        return view('customer.homepage', [
+            'featuredDesigners' => $featuredDesigners,
+            'heroSlides' => $this->bestSellerSlides(),
+            'aestheticCards' => $this->aestheticCards(),
+        ]);
+    }
+
+    /**
+     * Produk terlaris untuk hero carousel. Hanya produk yang masih bisa dibeli
+     * supaya CTA "Lihat koleksi" tidak mengarah ke barang yang kehabisan stok.
+     */
+    private function bestSellerSlides(int $limit = 4): array
+    {
+        $sold = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereIn('orders.status', ['paid', 'processing', 'shipped', 'completed'])
+            ->groupBy('order_items.product_id')
+            ->select('order_items.product_id', DB::raw('SUM(order_items.quantity) as sold'));
+
+        $soldCounts = $sold->pluck('sold', 'product_id');
+
+        $products = $this->visibleProducts()
+            ->with(['images', 'category'])
+            ->whereIn('id', $soldCounts->keys())
+            ->get()
+            ->sortByDesc(fn ($product) => (int) $soldCounts[$product->id])
+            ->take($limit);
+
+        if ($products->count() < $limit) {
+            $fallback = $this->visibleProducts()
+                ->with(['images', 'category'])
+                ->whereNotIn('id', $products->pluck('id'))
+                ->latest()
+                ->take($limit - $products->count())
+                ->get();
+
+            $products = $products->concat($fallback);
+        }
+
+        return $products->values()->map(function ($product, $index) use ($soldCounts) {
+            $soldQty = (int) ($soldCounts[$product->id] ?? 0);
+            $image = optional($product->images->first())->img_url;
+
+            $meta = collect([$product->category->name ?? null, $product->material])
+                ->filter()
+                ->implode(' | ');
+
+            $quote = $soldQty > 0
+                ? ($soldQty . ' terjual, ' . ($product->stock > 0 ? 'stok tersedia' : 'stok habis'))
+                : 'Baru di galeri DECOR';
+
+            return [
+                'badge' => $soldQty > 0 ? 'Best Seller' : 'New Arrival',
+                'title' => $product->name,
+                'quote' => $meta !== '' ? $quote . ' - ' . $meta : $quote,
+                'image' => $image
+                    ? (str_starts_with($image, 'http') ? $image : asset('storage/' . $image))
+                    : asset('images/aesthetic/living.jpg'),
+                'url' => route('customer.product-detail', $product->id),
+                'alt' => $product->name,
+                'position' => $index === 0,
+            ];
+        })->all();
+    }
+
+    /**
+     * Kartu "Shop by Aesthetic". Jumlah produk memakai scope yang sama dengan
+     * katalog, jadi angka di kartu selalu cocok dengan isi halaman katalog.
+     */
+    private function aestheticCards(): array
+    {
+        $counts = $this->visibleProducts()
+            ->select('category_id', DB::raw('COUNT(*) as total'))
+            ->groupBy('category_id')
+            ->pluck('total', 'category_id');
+
+        $byName = Category::pluck('id', 'name');
+
+        $cards = [
+            ['name' => 'Seating', 'categories' => ['Chair', 'Sofa'], 'img' => 'seating.jpg', 'span' => 'col-span-2 md:col-span-2 md:row-span-2', 'tag' => 'Featured'],
+            ['name' => 'Living', 'categories' => ['Sofa', 'Table'], 'img' => 'living.jpg', 'span' => 'col-span-2 md:col-span-2', 'tag' => null],
+            ['name' => 'Lighting', 'categories' => ['Lighting'], 'img' => 'lighting.jpg', 'span' => 'col-span-1', 'tag' => null],
+            ['name' => 'Bedroom', 'categories' => ['Bed'], 'img' => 'bedroom.jpg', 'span' => 'col-span-1', 'tag' => null],
+            ['name' => 'Storage', 'categories' => ['Cabinet', 'Shelf', 'Desk'], 'img' => 'storage.jpg', 'span' => 'col-span-1', 'tag' => null],
+            ['name' => 'Decor', 'categories' => [], 'img' => 'decor.jpg', 'span' => 'col-span-1', 'tag' => null],
+        ];
+
+        return collect($cards)->map(function ($card) use ($counts, $byName) {
+            $isAllProducts = empty($card['categories']);
+
+            $count = $isAllProducts
+                ? (int) $counts->sum()
+                : collect($card['categories'])
+                    ->map(fn ($name) => (int) ($counts[$byName[$name] ?? null] ?? 0))
+                    ->sum();
+
+            return $card + [
+                'count' => $count,
+                'url' => $isAllProducts
+                    ? route('customer.catalog')
+                    : route('customer.catalog', ['category' => $card['categories']]),
+            ];
+        })->all();
+    }
+
+    /**
+     * Produk yang benar-benar tampil di katalog customer.
+     */
+    private function visibleProducts()
+    {
+        return Product::query()
+            ->where('status', 'approved')
+            ->where('stock', '>', 0)
+            ->whereHas('seller', function ($q) {
+                $q->where('status', 'approved');
+            });
+    }
+
+    /**
+     * Endpoint dropdown pencarian navbar. Panel awal mengirim 3 produk terbaru,
+     * sedangkan pencarian mencari nama produk dan nama studio desainer.
+     */
+    public function searchSuggest(Request $request)
+    {
+        $term = trim((string) $request->query('q', ''));
+        $like = '%' . addcslashes($term, '\\%_') . '%';
+
+        if (mb_strlen($term) < 2) {
+            $featured = $this->visibleProducts()
+                ->with('images')
+                ->latest()
+                ->take(3)
+                ->get()
+                ->map(fn ($product) => $this->searchProductPayload($product));
+
+            return response()->json([
+                'products' => [],
+                'designers' => [],
+                'featured' => $featured,
+            ]);
+        }
+
+        $products = $this->visibleProducts()
+            ->with('images')
+            ->where('name', 'like', $like)
+            ->latest()
+            ->take(6)
+            ->get()
+            ->map(fn ($product) => $this->searchProductPayload($product));
+
+        $designers = \App\Models\Designer::with('user')
+            ->where('status', 'approved')
+            ->where(function ($query) use ($like) {
+                $query->where('studio_name', 'like', $like)
+                    ->orWhere('specialty', 'like', $like)
+                    ->orWhereHas('user', function ($user) use ($like) {
+                        $user->where('full_name', 'like', $like);
+                    });
+            })
+            ->latest()
+            ->take(4)
+            ->get()
+            ->map(function ($designer) {
+                $name = $designer->studio_name ?? optional($designer->user)->full_name ?? 'Interior Studio';
+                $image = $designer->designer_image;
+
+                return [
+                    'name' => $name,
+                    'meta' => $designer->specialty ?? 'Interior Architecture',
+                    'thumb' => $image
+                        ? (str_starts_with($image, 'http') ? $image : asset('storage/' . $image))
+                        : 'https://ui-avatars.com/api/?name=' . urlencode($name) . '&background=B5733A&color=fff&size=96',
+                    'url' => route('customer.designer.profile', $designer->id),
+                ];
+            });
+
+        return response()->json([
+            'products' => $products,
+            'designers' => $designers,
+            'featured' => [],
+        ]);
+    }
+
+    private function searchProductPayload(Product $product): array
+    {
+        $image = optional($product->images->first())->img_url;
+        $meta = collect([$product->material, $product->style])->filter()->implode(' - ');
+
+        return [
+            'name' => $product->name,
+            'meta' => $meta !== '' ? $meta : 'DECOR',
+            'price' => 'Rp ' . number_format($product->price ?? 0, 0, ',', '.'),
+            'thumb' => $image
+                ? (str_starts_with($image, 'http') ? $image : asset('storage/' . $image))
+                : asset('images/aesthetic/living.jpg'),
+            'url' => route('customer.product-detail', $product->id),
+        ];
     }
 
     public function designers()
@@ -147,9 +344,13 @@ class CustomerController extends Controller
             $query->where('name', 'like', '%' . $request->search . '%');
         }
         if ($request->filled('category')) {
-            $query->whereHas('category', function ($q) use ($request) {
-                $q->where('name', $request->category);
-            });
+            $categoryFilter = array_values(array_filter((array) $request->input('category'), fn ($value) => filled($value)));
+
+            if ($categoryFilter !== []) {
+                $query->whereHas('category', function ($q) use ($categoryFilter) {
+                    $q->whereIn('name', $categoryFilter);
+                });
+            }
         }
 
         if ($request->filled('material')) {
