@@ -32,7 +32,7 @@ class Consultation extends Model
         'remaining_chat_seconds' => 'integer',
     ];
 
-    protected $appends = ['consultation_fee', 'final_amount', 'is_chat_expired'];
+    protected $appends = ['consultation_fee', 'final_amount', 'is_chat_expired', 'chat_remaining_seconds'];
 
     public function getConsultationFeeAttribute()
     {
@@ -74,14 +74,43 @@ class Consultation extends Model
         return max(0, now()->diffInSeconds($this->chat_expires_at, false));
     }
 
+    /**
+     * Mulai timer chat bila sesi chat belum memilikinya.
+     *
+     * Sesi chat yang dibuat dari aplikasi mobile langsung berstatus aktif,
+     * sehingga hook saving() berbasis perubahan status tidak terpicu dan
+     * timer tidak pernah terpasang. Dipanggil saat ruang chat dibuka.
+     */
+    public function ensureChatTimer(): void
+    {
+        if ($this->consultation_type !== 'chat_consultation') {
+            return;
+        }
+
+        if ($this->chat_expires_at || $this->is_chat_paused) {
+            return;
+        }
+
+        // Jangan hidupkan timer untuk sesi yang sudah selesai/ditolak.
+        if (! in_array((int) $this->status, [self::STATUS_WAITING_BRIEF, self::STATUS_ACTIVE, self::STATUS_UNDER_REVIEW], true)) {
+            return;
+        }
+
+        $this->chat_expires_at = now()->addSeconds(self::CHAT_DURATION_SECONDS);
+        $this->saveQuietly();
+    }
+
     protected static function boot()
     {
         parent::boot();
 
         static::saving(function ($consultation) {
             if ($consultation->isDirty('status') && $consultation->status == self::STATUS_ACTIVE) {
+                // Timer demo berlaku untuk semua sesi chat, termasuk yang dibuat
+                // dari aplikasi mobile (statusnya langsung aktif sehingga hook
+                // berbasis perubahan status tidak pernah terpicu).
                 if ($consultation->consultation_type === 'chat_consultation' && is_null($consultation->chat_expires_at)) {
-                    $consultation->chat_expires_at = now()->addMinutes(30);
+                    $consultation->chat_expires_at = now()->addSeconds(self::CHAT_DURATION_SECONDS);
                 }
             }
         });
@@ -138,6 +167,11 @@ class Consultation extends Model
         }
         return storage_url($value);
     }
+
+    // Durasi sesi chat demo (1 menit 30 detik). Ubah satu nilai ini untuk
+    // mengembalikan ke durasi produksi; seluruh controller memakai
+    // Consultation::CHAT_DURATION_SECONDS.
+    const CHAT_DURATION_SECONDS = 90;
 
     // EXACT MAPPING FROM MOBILE APP (consultation_model.dart)
     const STATUS_WAITING_BRIEF = 0;
