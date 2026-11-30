@@ -308,7 +308,6 @@ class CustomerController extends Controller
         $relatedProducts = Product::with('images')
             ->where('category_id', $product->category_id)
             ->where('status', 'approved')
-            ->where('stock', '>', 0)
             ->where('id', '!=', $id)
             ->inRandomOrder()
             ->limit(3)
@@ -383,7 +382,7 @@ class CustomerController extends Controller
     {
         $customer = Customer::where('user_id', Auth::id())->first();
 
-        $cart = Cart::with(['cartItems.product.images', 'cartItems.product.category', 'cartItems.product.seller'])
+        $cart = Cart::with(['cartItems.product.images', 'cartItems.product.category'])
             ->where('customer_id', $customer->id)
             ->first();
 
@@ -392,20 +391,14 @@ class CustomerController extends Controller
 
     public function addToCart(Request $request)
     {
-        $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'quantity' => 'nullable|integer|min:1',
-        ]);
-
-        $customer = Customer::firstOrCreate(['user_id' => Auth::id()]);
+        $customer = Customer::where('user_id', Auth::id())->first();
 
         $productId = $request->input('product_id');
-        $quantity = (int) $request->input('quantity', 1);
+        $quantity = $request->input('quantity', 1);
 
         $product = Product::findOrFail($productId);
-
-        if ((int) $product->stock <= 0) {
-            return back()->with('error', "Stok produk \"{$product->name}\" sedang habis.");
+        if ($quantity > $product->stock) {
+            return back()->with('error', 'Stok tidak mencukupi.');
         }
 
         $cart = Cart::firstOrCreate([
@@ -416,27 +409,9 @@ class CustomerController extends Controller
             ->where('product_id', $productId)
             ->first();
 
-        $existingQty = $cartItem ? (int) $cartItem->quantity : 0;
-
-        if ($existingQty + $quantity > (int) $product->stock) {
-            $remaining = max(0, (int) $product->stock - $existingQty);
-            $message = $remaining > 0
-                ? "Stok tidak mencukupi. Tersisa {$remaining} unit untuk produk \"{$product->name}\"."
-                : "Jumlah produk \"{$product->name}\" di keranjang sudah mencapai batas stok.";
-
-            return back()->with('error', $message);
-        }
-
         if ($cartItem) {
             $cartItem->increment('quantity', $quantity);
-            $cartItem->update(['is_selected' => true]);
         } else {
-            // Satu transaksi hanya untuk satu toko: item baru melepas pilihan toko lain.
-            CartItem::where('cart_id', $cart->id)
-                ->where('is_selected', true)
-                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $product->seller_id))
-                ->update(['is_selected' => false]);
-
             CartItem::create([
                 'cart_id' => $cart->id,
                 'product_id' => $productId,
@@ -448,10 +423,6 @@ class CustomerController extends Controller
         return redirect()->route('customer.cart')->with('success', 'Item ditambahkan ke keranjang!');
     }
 
-    /**
-     * Ambil item keranjang milik customer yang sedang login.
-     * Mencegah customer lain mengubah item lewat ID.
-     */
     private function findOwnedCartItem($id): CartItem
     {
         $customer = Customer::where('user_id', Auth::id())->firstOrFail();
@@ -577,43 +548,7 @@ class CustomerController extends Controller
             return redirect()->route('customer.cart')->with('error', 'Keranjang kosong.');
         }
 
-        // Validasi stok item yang dipilih sebelum masuk halaman checkout
-        $selectedItems = $cart->cartItems->where('is_selected', true);
-
-        if ($selectedItems->count() == 0) {
-            return redirect()->route('customer.cart')->with('error', 'Belum ada barang yang dipilih untuk dicheckout.');
-        }
-
-        $stockIssues = $selectedItems->filter(function ($item) {
-            return (int) $item->product->stock < (int) $item->quantity;
-        });
-
-        if ($stockIssues->isNotEmpty()) {
-            $names = $stockIssues->map(function ($item) {
-                $stock = (int) $item->product->stock;
-                return $stock <= 0
-                    ? "\"{$item->product->name}\" (stok habis)"
-                    : "\"{$item->product->name}\" (tersisa {$stock})";
-            })->implode(', ');
-
-            return redirect()->route('customer.cart')
-                ->with('error', "Stok tidak mencukupi untuk: {$names}. Silakan sesuaikan jumlah atau hapus item tersebut.");
-        }
-
-        // Satu transaksi hanya untuk satu toko.
-        $selectedSellerIds = $selectedItems
-            ->map(fn ($item) => $item->product->seller_id ?? 0)
-            ->unique()
-            ->values();
-
-        if ($selectedSellerIds->count() > 1) {
-            return redirect()->route('customer.cart')
-                ->with('error', 'Satu transaksi hanya untuk satu toko. Silakan pilih item dari satu toko saja.');
-        }
-
-        $selectedSellerId = $selectedSellerIds->first();
-
-        // Fetch claimed and unused vouchers for this user (hanya voucher toko yang dipilih)
+        // Fetch claimed and unused vouchers for this user
         $claimedVouchers = VoucherClaim::with(['voucher.seller.user'])
             ->where('user_id', $user->id)
             ->where('is_used', false)
@@ -621,8 +556,7 @@ class CustomerController extends Controller
             ->map(function ($claim) {
                 return $claim->voucher;
             })
-            ->filter()
-            ->filter(fn ($voucher) => (int) $voucher->seller_id === (int) $selectedSellerId);
+            ->filter();
 
         return view('customer.checkout', compact('cart', 'customer', 'user', 'claimedVouchers'));
     }
@@ -630,7 +564,7 @@ class CustomerController extends Controller
     public function placeOrder(Request $request)
     {
         $request->validate([
-            'payment_method' => 'required|in:bank_transfer,qris',
+            'payment_method' => 'required|in:bank_transfer,cod',
             'address_id' => 'required|exists:addresses,id'
         ]);
 
@@ -647,38 +581,8 @@ class CustomerController extends Controller
 
         $createdOrderId = null;
 
-        try {
         DB::transaction(function () use ($customer, $cart, $request, $address, &$createdOrderId) {
             $selectedItems = $cart->cartItems->where('is_selected', true);
-
-            // Satu transaksi hanya untuk satu toko.
-            $orderSellerIds = $selectedItems
-                ->map(fn ($item) => $item->product->seller_id ?? 0)
-                ->unique()
-                ->values();
-
-            if ($orderSellerIds->count() > 1) {
-                throw new \RuntimeException('Satu transaksi hanya untuk satu toko. Silakan pilih item dari satu toko saja.');
-            }
-
-            $orderSellerId = $orderSellerIds->first();
-
-            // Kunci baris produk & validasi stok agar tidak minus saat stok berebut
-            $productIds = $selectedItems->pluck('product_id')->all();
-            $lockedProducts = Product::whereIn('id', $productIds)->lockForUpdate()->get()->keyBy('id');
-
-            $insufficient = [];
-            foreach ($selectedItems as $item) {
-                $locked = $lockedProducts->get($item->product_id);
-                if (!$locked || (int) $locked->stock < (int) $item->quantity) {
-                    $insufficient[] = $item->product->name;
-                }
-            }
-
-            if (!empty($insufficient)) {
-                throw new \RuntimeException('Stok tidak mencukupi untuk: ' . implode(', ', $insufficient) . '. Silakan sesuaikan keranjang Anda.');
-            }
-
             $subtotal = $selectedItems->sum(function ($item) {
                 return $item->quantity * $item->product->price;
             });
@@ -686,46 +590,34 @@ class CustomerController extends Controller
             $shipping = 150000;
             $tax = $subtotal * 0.11;
 
-            // Voucher logic — diskon hanya dihitung dari item milik seller penerbit voucher
+            // Voucher logic
             $discount = 0;
             $voucherId = null;
             if ($request->filled('voucher_id')) {
                 $voucher = Voucher::find($request->voucher_id);
+                if ($voucher && $subtotal >= $voucher->min_purchase) {
+                    $claim = VoucherClaim::where('user_id', Auth::id())
+                        ->where('voucher_id', $voucher->id)
+                        ->where('is_used', false)
+                        ->first();
 
-                if ($voucher && (int) $voucher->seller_id === (int) $orderSellerId) {
-                    $voucherSellerSubtotal = $selectedItems
-                        ->filter(fn ($item) => (int) $item->product->seller_id === (int) $voucher->seller_id)
-                        ->sum(fn ($item) => $item->quantity * $item->product->price);
-
-                    $isActive = (!$voucher->start_date || $voucher->start_date <= now())
-                        && (!$voucher->end_date || $voucher->end_date >= now());
-
-                    if ($isActive && $voucherSellerSubtotal > 0 && $voucherSellerSubtotal >= $voucher->min_purchase) {
-                        $claim = VoucherClaim::where('user_id', Auth::id())
-                            ->where('voucher_id', $voucher->id)
-                            ->where('is_used', false)
-                            ->first();
-
-                        if ($claim) {
-                            if ($voucher->discount_type === 'percentage') {
-                                $discount = $voucherSellerSubtotal * ($voucher->discount_value / 100);
-                                if ($voucher->max_discount && $discount > $voucher->max_discount) {
-                                    $discount = $voucher->max_discount;
-                                }
-                            } else {
-                                $discount = $voucher->discount_value;
+                    if ($claim) {
+                        if ($voucher->discount_type === 'percentage') {
+                            $discount = $subtotal * ($voucher->discount_value / 100);
+                            if ($voucher->max_discount && $discount > $voucher->max_discount) {
+                                $discount = $voucher->max_discount;
                             }
-
-                            // Diskon tidak boleh melebihi subtotal seller terkait
-                            $discount = min($discount, $voucherSellerSubtotal);
-                            $voucherId = $voucher->id;
-                            $claim->update(['is_used' => true, 'used_at' => now()]);
+                        } else {
+                            $discount = $voucher->discount_value;
                         }
+
+                        $voucherId = $voucher->id;
+                        $claim->update(['is_used' => true, 'used_at' => now()]);
                     }
                 }
             }
 
-            $totalPrice = max(0, $subtotal + $shipping + $tax - $discount);
+            $totalPrice = $subtotal + $shipping + $tax - $discount;
 
             $order = Order::create([
                 'customer_id' => $customer->id,
@@ -753,13 +645,10 @@ class CustomerController extends Controller
                     'price' => $item->product->price,
                 ]);
 
-                $lockedProducts->get($item->product_id)->decrement('stock', $item->quantity);
+                $item->product->decrement('stock', $item->quantity);
                 $item->delete();
             }
         });
-        } catch (\RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
-        }
 
         // Notify sellers
         $order = Order::with('orderItems.product.seller.user')->find($createdOrderId);
@@ -794,7 +683,7 @@ class CustomerController extends Controller
         $order = Order::where('customer_id', $customer->id)->findOrFail($id);
 
         if ($order->status === 'pending') {
-            if (in_array($order->payment_method, ['bank_transfer', 'qris'], true)) {
+            if ($order->payment_method === 'bank_transfer') {
                 $request->validate([
                     'payment_proof' => 'required|image|mimes:jpeg,png,jpg|max:2048',
                 ]);
@@ -849,7 +738,6 @@ class CustomerController extends Controller
         $products = \App\Models\Product::with('images')
             ->where('seller_id', $id)
             ->where('status', 'approved')
-            ->where('stock', '>', 0)
             ->get();
         $totalProducts = $products->count();
 
@@ -1046,9 +934,7 @@ class CustomerController extends Controller
             'bank_account_number' => 'required_if:return_type,refund|nullable|string|max:50',
         ]);
 
-        $customer = Customer::where('user_id', Auth::id())->firstOrFail();
-
-        $order = Order::where('customer_id', $customer->id)->findOrFail($order_id);
+        $order = Order::findOrFail($order_id);
 
         try {
             DB::beginTransaction();
@@ -1144,7 +1030,12 @@ class CustomerController extends Controller
             ->where('designer_id', $id)
             ->first();
 
-        if (!$freeConsultation) {
+        $isExpired = $freeConsultation
+            && ($freeConsultation->is_completed || $freeConsultation->expires_at->isPast());
+
+        // Timer demo berlaku untuk setiap sesi baru, termasuk sesi yang sudah
+        // berakhir (dihitung sebagai kuota baru di atas).
+        if (!$freeConsultation || $isExpired) {
             $totalFreeUsed = \App\Models\FreeConsultation::where('customer_id', $customer->id)->count();
             if ($totalFreeUsed >= 3) {
                 return redirect()->route('customer.designers.book', $id)
@@ -1154,15 +1045,8 @@ class CustomerController extends Controller
             $freeConsultation = \App\Models\FreeConsultation::create([
                 'customer_id' => $customer->id,
                 'designer_id' => $id,
-                'expires_at' => now()->addMinutes(30),
+                'expires_at' => now()->addSeconds(\App\Models\Consultation::CHAT_DURATION_SECONDS),
             ]);
-        }
-
-        if ($freeConsultation->is_completed || $freeConsultation->expires_at->isPast()) {
-            if (!$freeConsultation->is_completed) {
-                $freeConsultation->update(['is_completed' => true]);
-            }
-            return redirect()->route('customer.designers.book', $id);
         }
 
         $timeLeft = (int) now()->diffInSeconds($freeConsultation->expires_at);
@@ -1228,7 +1112,7 @@ class CustomerController extends Controller
     public function myConsultations()
     {
         $customer = \App\Models\Customer::where('user_id', Auth::id())->first();
-        $consultations = \App\Models\Consultation::with('designer.user')
+        $consultations = \App\Models\Consultation::with(['designer.user', 'quotes'])
             ->where('customer_id', $customer->id)
             ->latest()
             ->get();
@@ -1246,7 +1130,6 @@ class CustomerController extends Controller
             ->where('status', \App\Models\Consultation::STATUS_ACTIVE)
             ->whereNotNull('chat_expires_at')
             ->where('chat_expires_at', '<', now())
-            ->where('is_chat_paused', false)
             ->update(['status' => \App\Models\Consultation::STATUS_COMPLETED]);
 
         $consultations = \App\Models\Consultation::with('designer.user')
@@ -1261,10 +1144,18 @@ class CustomerController extends Controller
                 ->where('customer_id', $customer->id)
                 ->firstOrFail();
         } elseif ($consultations->isNotEmpty()) {
-            $activeConsultation = $consultations->first();
+            $activeConsultation = \App\Models\Consultation::with(['designer.user', 'messages', 'quotes', 'attachments'])
+                ->find($consultations->first()->id);
         }
 
-        return view('customer.chat', compact('user', 'customer', 'consultations', 'activeConsultation'));
+        // View chat memakai $activeConsultation (status, timer, media, RAB),
+        // jadi percakapan aktif juga dikirim dengan nama itu.
+        return view('customer.chat', [
+            'user' => $user,
+            'customer' => $customer,
+            'consultations' => $consultations,
+            'activeConsultation' => $activeConsultation,
+        ]);
     }
 
     public function trackConsultationList(Request $request)
@@ -1278,7 +1169,6 @@ class CustomerController extends Controller
             ->where('status', \App\Models\Consultation::STATUS_ACTIVE)
             ->whereNotNull('chat_expires_at')
             ->where('chat_expires_at', '<', now())
-            ->where('is_chat_paused', false)
             ->update(['status' => \App\Models\Consultation::STATUS_COMPLETED]);
 
         $tab = $request->query('tab', 'semua');
@@ -1341,6 +1231,9 @@ class CustomerController extends Controller
         ]);
 
         $consultation = \App\Models\Consultation::findOrFail($id);
+        if ((int) $consultation->status !== \App\Models\Consultation::STATUS_WAITING_CONSULTATION_FEE) {
+            return back()->with('error', 'Tahap pembayaran biaya konsultasi sudah diproses dan tidak dapat diajukan ulang.');
+        }
 
         if ($request->hasFile('payment_proof')) {
             $path = $request->file('payment_proof')->store('payment_proofs', 'public');
@@ -1357,6 +1250,9 @@ class CustomerController extends Controller
     public function submitConsultationBrief(Request $request, $id)
     {
         $consultation = \App\Models\Consultation::findOrFail($id);
+        if ((int) $consultation->status !== \App\Models\Consultation::STATUS_WAITING_BRIEF) {
+            return back()->with('error', 'Brief sudah dikirim sebelumnya dan tahap ini telah terkunci.');
+        }
         $consultation->description = $request->description;
 
         if ($request->hasFile('cover_image')) {
@@ -1381,9 +1277,6 @@ class CustomerController extends Controller
         }
 
         $consultation = \App\Models\Consultation::findOrFail($id);
-        if ($consultation->is_chat_paused) {
-            return back()->with('error', 'Sesi chat sedang dijeda. Tekan Resume untuk melanjutkan.');
-        }
         if ($consultation->is_chat_expired) {
             return back()->with('error', 'Waktu chat konsultasi telah habis.');
         }
@@ -1416,9 +1309,7 @@ class CustomerController extends Controller
         return back();
     }
 
-    /**
-     * Jeda sesi chat konsultasi berbayar tanpa menghanguskan sisa waktu timer.
-     */
+    // Alur Baru: Accept Offer
     public function pauseConsultationChat($id)
     {
         $user = Auth::user();
@@ -1440,9 +1331,14 @@ class CustomerController extends Controller
             return back()->with('info', 'Sesi chat sudah dalam keadaan dijeda.');
         }
 
-        $remaining = $consultation->chat_expires_at
-            ? max(0, now()->diffInSeconds($consultation->chat_expires_at, false))
-            : 0;
+        // Sesi lama bisa belum punya timer (mis. dibuat langsung aktif dari
+        // aplikasi mobile). Beri timer penuh dulu supaya sisa waktu benar.
+        if (! $consultation->chat_expires_at) {
+            $consultation->chat_expires_at = now()->addSeconds(\App\Models\Consultation::CHAT_DURATION_SECONDS);
+        }
+
+        // Dibulatkan ke atas: jeda di detik terakhir tetap menyisakan waktu.
+        $remaining = max(0, (int) ceil(now()->diffInSeconds($consultation->chat_expires_at, false)));
 
         $consultation->update([
             'is_chat_paused' => true,
@@ -1489,10 +1385,42 @@ class CustomerController extends Controller
         return back()->with('success', 'Sesi chat dilanjutkan.');
     }
 
-    // Alur Baru: Accept Offer
+    /**
+     * Akhiri sesi chat konsultasi lebih awal dari sisi customer.
+     */
+    public function endConsultationChat($id)
+    {
+        $user = Auth::user();
+        $customer = \App\Models\Customer::where('user_id', $user->id)->firstOrFail();
+
+        $consultation = \App\Models\Consultation::where('id', $id)
+            ->where('customer_id', $customer->id)
+            ->firstOrFail();
+
+        if ($consultation->consultation_type !== 'chat_consultation') {
+            return back()->with('error', 'Hanya sesi chat konsultasi yang dapat diakhiri dari sini.');
+        }
+
+        if ($consultation->status !== \App\Models\Consultation::STATUS_ACTIVE) {
+            return back()->with('error', 'Sesi chat tidak dalam status aktif.');
+        }
+
+        $consultation->update([
+            'status' => \App\Models\Consultation::STATUS_COMPLETED,
+            'is_chat_paused' => false,
+            'chat_paused_at' => null,
+            'remaining_chat_seconds' => null,
+        ]);
+
+        return back()->with('success', 'Sesi chat telah diakhiri. Riwayat pesan tetap tersimpan.');
+    }
+
     public function acceptConsultationOffer($id)
     {
         $consultation = \App\Models\Consultation::findOrFail($id);
+        if (!in_array((int) $consultation->status, [\App\Models\Consultation::STATUS_OFFER_RECEIVED, \App\Models\Consultation::STATUS_UNDER_REVIEW], true)) {
+            return back()->with('error', 'Penawaran sudah diproses dan tidak dapat disetujui ulang.');
+        }
         $consultation->status = \App\Models\Consultation::STATUS_WAITING_FINAL_PAYMENT;
         $consultation->save();
 
@@ -1529,6 +1457,9 @@ class CustomerController extends Controller
     public function rejectConsultationOffer($id)
     {
         $consultation = \App\Models\Consultation::findOrFail($id);
+        if (!in_array((int) $consultation->status, [\App\Models\Consultation::STATUS_OFFER_RECEIVED, \App\Models\Consultation::STATUS_UNDER_REVIEW], true)) {
+            return back()->with('error', 'Penawaran sudah diproses dan tidak dapat diubah kembali.');
+        }
         $consultation->status = \App\Models\Consultation::STATUS_REJECTED; // Workspace locked
         $consultation->save();
 
@@ -1540,7 +1471,7 @@ class CustomerController extends Controller
         return back()->with('info', 'Project ditolak dan workspace ditutup.');
     }
 
-    // Alur Baru: Request Revision
+    // Alur Baru: Request Revision (Maksimal 3x per proyek)
     public function requestRevision(Request $request, $id)
     {
         $request->validate([
@@ -1548,25 +1479,36 @@ class CustomerController extends Controller
         ]);
 
         $consultation = \App\Models\Consultation::findOrFail($id);
-        $consultation->status = \App\Models\Consultation::STATUS_ACTIVE;
+        if (!in_array((int) $consultation->status, [\App\Models\Consultation::STATUS_OFFER_RECEIVED, \App\Models\Consultation::STATUS_UNDER_REVIEW], true)) {
+            return back()->with('error', 'Permintaan revisi hanya dapat diajukan saat penawaran sedang ditinjau.');
+        }
+
+        $maxRevisions = 3;
+        $usedRevisions = $consultation->quotes()->where('status', 'revision')->count();
+        if ($usedRevisions >= $maxRevisions) {
+            return back()->with('error', 'Kuota revisi maksimal (3 kali) telah tercapai. Silakan setujui penawaran final atau diskusikan langsung dengan desainer.');
+        }
+
+        $consultation->status = \App\Models\Consultation::STATUS_REVISION_REQUESTED;
         $consultation->save();
 
         $quote = $consultation->quotes()->latest()->first();
+        $revNumber = $usedRevisions + 1;
         if ($quote) {
             $quote->update([
                 'status' => 'revision',
                 'revision_notes' => $request->revision_notes,
             ]);
 
-            // Post revision request to chat history as a message from the customer
+            $refLabel = $quote->proposal_number ? " ({$quote->proposal_number})" : '';
             \App\Models\ConsultationMessage::create([
                 'consultation_id' => $consultation->id,
                 'sender_id' => Auth::id(),
-                'message' => "🔄 Permintaan Revisi RAB:\n\"" . $request->revision_notes . "\"",
+                'message' => "Permintaan Revisi ke-{$revNumber}/{$maxRevisions}{$refLabel}:\n\"" . $request->revision_notes . "\"",
             ]);
         }
 
-        return back()->with('success', 'Permintaan revisi telah dikirim ke desainer.');
+        return back()->with('success', "Permintaan revisi ke-{$revNumber} dari {$maxRevisions} telah dikirim ke desainer.");
     }
 
     // Alur Baru: Final Project Payment
@@ -1577,6 +1519,9 @@ class CustomerController extends Controller
         ]);
 
         $consultation = \App\Models\Consultation::findOrFail($id);
+        if ((int) $consultation->status !== \App\Models\Consultation::STATUS_WAITING_FINAL_PAYMENT) {
+            return back()->with('error', 'Tahap pelunasan sudah diproses dan tidak dapat diajukan ulang.');
+        }
         $quote = $consultation->quotes()->latest()->first();
         $amount = $quote ? $quote->amount : 0;
 
@@ -1667,30 +1612,11 @@ class CustomerController extends Controller
             $attachmentPath = $request->file('attachment')->store('chat_attachments', 'public');
         }
 
-        // Kartu produk hanya dilampirkan sekali per produk dalam satu percakapan,
-        // supaya tidak menumpuk saat customer mengirim beberapa pesan berturut-turut.
-        $productId = $request->product_id;
-        if ($productId) {
-            $alreadyAttached = \App\Models\Chat::where('product_id', $productId)
-                ->where(function ($q) use ($request) {
-                    $q->where(function ($pair) use ($request) {
-                        $pair->where('sender_id', Auth::id())->where('receiver_id', $request->receiver_id);
-                    })->orWhere(function ($pair) use ($request) {
-                        $pair->where('sender_id', $request->receiver_id)->where('receiver_id', Auth::id());
-                    });
-                })
-                ->exists();
-
-            if ($alreadyAttached) {
-                $productId = null;
-            }
-        }
-
         \App\Models\Chat::create([
             'sender_id' => Auth::id(),
             'receiver_id' => $request->receiver_id,
             'message' => $request->message ?? '',
-            'product_id' => $productId,
+            'product_id' => $request->product_id,
             'attachment' => $attachmentPath,
         ]);
 
@@ -1703,45 +1629,30 @@ class CustomerController extends Controller
 
     public function claimVoucher($id)
     {
+        $voucher = Voucher::findOrFail($id);
         $user = Auth::user();
 
-        try {
-            DB::transaction(function () use ($id, $user) {
-                // Kunci baris voucher agar dua request bersamaan tidak melampaui kuota
-                $voucher = Voucher::lockForUpdate()->findOrFail($id);
+        // 1. Cek apakah sudah pernah claim
+        $alreadyClaimed = VoucherClaim::where('user_id', $user->id)
+            ->where('voucher_id', $voucher->id)
+            ->exists();
 
-                $isActive = (!$voucher->start_date || $voucher->start_date <= now())
-                    && (!$voucher->end_date || $voucher->end_date >= now());
-
-                if (!$isActive) {
-                    throw new \RuntimeException('Voucher belum aktif atau sudah kadaluarsa.');
-                }
-
-                // 1. Cek apakah sudah pernah claim
-                $alreadyClaimed = VoucherClaim::where('user_id', $user->id)
-                    ->where('voucher_id', $voucher->id)
-                    ->exists();
-
-                if ($alreadyClaimed) {
-                    throw new \RuntimeException('Voucher sudah Anda claim sebelumnya.');
-                }
-
-                // 2. Cek kuota (dihitung ulang di dalam transaksi)
-                $claimedCount = VoucherClaim::where('voucher_id', $voucher->id)->count();
-                if ($voucher->quota !== null && $claimedCount >= $voucher->quota) {
-                    throw new \RuntimeException('Maaf, kuota voucher ini sudah habis.');
-                }
-
-                // 3. Simpan claim
-                VoucherClaim::create([
-                    'user_id' => $user->id,
-                    'voucher_id' => $voucher->id,
-                    'is_used' => false
-                ]);
-            });
-        } catch (\RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+        if ($alreadyClaimed) {
+            return back()->with('error', 'Voucher sudah Anda claim sebelumnya.');
         }
+
+        // 2. Cek kuota
+        $usedCount = VoucherClaim::where('voucher_id', $voucher->id)->count();
+        if ($usedCount >= $voucher->quota) {
+            return back()->with('error', 'Maaf, kuota voucher ini sudah habis.');
+        }
+
+        // 3. Simpan claim
+        VoucherClaim::create([
+            'user_id' => $user->id,
+            'voucher_id' => $voucher->id,
+            'is_used' => false
+        ]);
 
         return back()->with('success', 'Voucher berhasil diclaim! Gunakan saat checkout.');
     }
@@ -1773,24 +1684,10 @@ class CustomerController extends Controller
             return response()->json(['success' => false, 'message' => 'Anda belum mengclaim voucher ini atau voucher sudah digunakan.']);
         }
 
-        // Hitung subtotal item keranjang milik seller penerbit voucher saja
-        $customer = Customer::where('user_id', $user->id)->first();
-        $sellerSubtotal = 0;
-        if ($customer) {
-            $sellerSubtotal = CartItem::whereHas('cart', fn ($query) => $query->where('customer_id', $customer->id))
-                ->where('is_selected', true)
-                ->whereHas('product', fn ($query) => $query->where('seller_id', $voucher->seller_id))
-                ->with('product')
-                ->get()
-                ->sum(fn ($item) => $item->quantity * $item->product->price);
-        }
-
         // Return data voucher untuk dihitung di frontend/backend checkout
         return response()->json([
             'success' => true,
             'voucher_id' => $voucher->id,
-            'seller_id' => $voucher->seller_id,
-            'seller_subtotal' => $sellerSubtotal,
             'discount_type' => $voucher->discount_type,
             'discount_value' => $voucher->discount_value,
             'min_purchase' => $voucher->min_purchase,
@@ -1854,13 +1751,11 @@ class CustomerController extends Controller
         $cart = Cart::firstOrCreate(['customer_id' => $customer->id]);
         
         $added = false;
-        $addedSellerIds = [];
         foreach ($order->orderItems as $item) {
             if ($item->product && $item->product->stock > 0) {
                 $cartItem = CartItem::where('cart_id', $cart->id)->where('product_id', $item->product_id)->first();
                 if ($cartItem) {
                     $cartItem->increment('quantity', 1);
-                    $cartItem->update(['is_selected' => true]);
                 } else {
                     CartItem::create([
                         'cart_id' => $cart->id,
@@ -1869,19 +1764,8 @@ class CustomerController extends Controller
                         'is_selected' => true
                     ]);
                 }
-                $addedSellerIds[] = $item->product->seller_id;
                 $added = true;
             }
-        }
-
-        // Satu transaksi hanya untuk satu toko: kalau pesanan lama berisi beberapa toko,
-        // hanya item dari satu toko yang tetap terpilih.
-        if ($added) {
-            $activeSellerId = $addedSellerIds[0] ?? null;
-
-            CartItem::where('cart_id', $cart->id)
-                ->whereHas('product', fn ($q) => $q->where('seller_id', '!=', $activeSellerId))
-                ->update(['is_selected' => false]);
         }
         
         if ($added) {

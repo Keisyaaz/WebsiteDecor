@@ -169,7 +169,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // New Workflow Routes
         Route::get('/track-consultations', [CustomerController::class, 'trackConsultationList'])->name('track-consultation.list');
         Route::post('/consultation/{id}/pay-fee', [CustomerController::class, 'payConsultationFee'])->name('consultation.pay-fee');
-        Route::post('/consultation/{id}/upload-payment-proof', [CustomerController::class, 'uploadPaymentProof'])->name('consultation.upload-payment-proof');
         Route::post('/consultation/{id}/submit-brief', [CustomerController::class, 'submitConsultationBrief'])->name('consultation.submit-brief');
         Route::post('/consultation/{id}/accept-offer', [CustomerController::class, 'acceptConsultationOffer'])->name('consultation.accept-offer');
         Route::post('/consultation/{id}/reject-offer', [CustomerController::class, 'rejectConsultationOffer'])->name('consultation.reject-offer');
@@ -179,6 +178,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/consultation/{id}/messages', [CustomerController::class, 'sendConsultationMessage'])->name('consultation.messages.send');
         Route::post('/consultation/{id}/pause-chat', [CustomerController::class, 'pauseConsultationChat'])->name('consultation.pause-chat');
         Route::post('/consultation/{id}/resume-chat', [CustomerController::class, 'resumeConsultationChat'])->name('consultation.resume-chat');
+        Route::post('/consultation/{id}/end-chat', [CustomerController::class, 'endConsultationChat'])->name('consultation.end-chat');
         Route::post('/consultation/{id}/review', [CustomerController::class, 'submitConsultationReview'])->name('consultation.review.submit');
 
         Route::get('/chat-seller/{seller_id?}', [CustomerController::class, 'chatWithSeller'])->name('chat-seller.with');
@@ -193,7 +193,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/orders/{id}/buy-again', [CustomerController::class, 'buyAgainOrder'])->name('orders.buy-again');
         
         // Support Submission
-        Route::get('/support', fn() => view('customer.support'))->name('support');
+        // Halaman bantuan customer memakai satu tampilan (help-center) untuk form
+        // pengaduan dan riwayat tiket; partial lama customer.support memakai layout
+        // Bootstrap yang tidak ada lagi di proyek ini.
+        Route::get('/support', function () {
+            $supports = \App\Models\Support::where('user_id', auth()->id())->latest()->get();
+
+            return view('customer.help-center', compact('supports'));
+        })->name('support');
         Route::post('/support/submit', [CustomerController::class, 'submitSupport'])->name('support.submit');
     });
 });
@@ -287,6 +294,7 @@ Route::middleware(['auth'])->prefix('designer')->name('designer.')->group(functi
     Route::post('/consultations/{id}/messages', [App\Http\Controllers\DesignerController::class, 'sendConsultationMessage'])->name('consultations.messages.send');
     Route::post('/consultations/{id}/pause-chat', [App\Http\Controllers\DesignerController::class, 'pauseConsultationChat'])->name('consultations.pause-chat');
     Route::post('/consultations/{id}/resume-chat', [App\Http\Controllers\DesignerController::class, 'resumeConsultationChat'])->name('consultations.resume-chat');
+    Route::post('/consultations/{id}/end-chat', [App\Http\Controllers\DesignerController::class, 'endConsultationChat'])->name('consultations.end-chat');
     Route::post('/consultations/{id}/attachments', [App\Http\Controllers\DesignerController::class, 'uploadConsultationAttachment'])->name('consultations.attachments.upload');
     Route::patch('/consultations/{id}/status', [App\Http\Controllers\DesignerController::class, 'updateConsultationStatus'])->name('consultations.update-status');
     Route::post('/consultations/{id}/validate-payment', [App\Http\Controllers\DesignerController::class, 'validatePayment'])->name('consultations.validate-payment');
@@ -343,9 +351,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::post('/account-validation/{id}/approve', [App\Http\Controllers\AdminController::class, 'approveAccount'])->name('admin.account.approve');
     Route::post('/account-validation/{id}/reject', [App\Http\Controllers\AdminController::class, 'rejectAccount'])->name('admin.account.reject');
 
-    Route::get('/revenue', function () {
-        return view('Admin.admin-revenue');
-    })->name('admin.revenue');
+    // Laporan pendapatan belum punya halaman tersendiri; ringkasan omzet dan
+    // admin fee sudah tampil di dashboard admin.
+    Route::get('/revenue', fn() => redirect()->route('admin.dashboard'))->name('admin.revenue');
 
     Route::get('/seller-monitor', [App\Http\Controllers\AdminController::class, 'sellerMonitor'])->name('admin.seller-monitor');
 

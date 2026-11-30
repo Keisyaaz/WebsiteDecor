@@ -23,7 +23,6 @@ class DesignerController extends Controller
             ->where('status', \App\Models\Consultation::STATUS_ACTIVE)
             ->whereNotNull('chat_expires_at')
             ->where('chat_expires_at', '<', now())
-            ->where('is_chat_paused', false)
             ->update(['status' => \App\Models\Consultation::STATUS_COMPLETED]);
         $selectedYear = $request->get('year', date('Y'));
 
@@ -55,7 +54,7 @@ class DesignerController extends Controller
 
         if ($request->filled('search')) {
             $search = trim($request->search);
-            $numericId = preg_replace('/^#?\s*(qt)?[\s-]*/i', '', $search);
+            $numericId = ltrim($search, '#QTqt-0');
             $txQuery->where(function ($q) use ($search, $numericId) {
                 if ($numericId !== '' && is_numeric($numericId)) {
                     $q->where('id', (int) $numericId);
@@ -127,25 +126,82 @@ class DesignerController extends Controller
             ->where('status', \App\Models\Consultation::STATUS_ACTIVE)
             ->whereNotNull('chat_expires_at')
             ->where('chat_expires_at', '<', now())
-            ->where('is_chat_paused', false)
             ->update(['status' => \App\Models\Consultation::STATUS_COMPLETED]);
 
-        $query = Consultation::where('designer_id', $designer->id)
-            ->with(['customer.user']);
+        $tab = $request->get('tab', 'all');
+        $statusFilter = $request->get('status');
+        $typeFilter = trim((string) $request->get('type', ''));
+        if (!in_array($typeFilter, ['project', 'chat'], true)) {
+            $typeFilter = '';
+        }
+
+        $baseQuery = Consultation::where('designer_id', $designer->id);
+        if ($typeFilter === 'chat') {
+            $baseQuery->where('consultation_type', 'chat_consultation');
+        } elseif ($typeFilter === 'project') {
+            $baseQuery->where(function ($q) {
+                $q->whereNull('consultation_type')
+                  ->orWhere('consultation_type', '!=', 'chat_consultation');
+            });
+        }
+
+        $rawStatusCounts = (clone $baseQuery)
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $countStatuses = fn(array $statuses) => collect($statuses)->sum(fn($s) => (int) ($rawStatusCounts[$s] ?? 0));
+
+        $tabStatusMap = [
+            'waiting_approval' => [0, 5],
+            'in_progress' => [1],
+            'under_review' => [2, 8],
+            'revision' => [3],
+            'payment' => [7, 9],
+            'completed' => [4],
+            'rejected' => [6],
+        ];
+
+        $tabCounts = [
+            'all' => (int) $rawStatusCounts->sum(),
+            'waiting_approval' => $countStatuses($tabStatusMap['waiting_approval']),
+            'in_progress' => $countStatuses($tabStatusMap['in_progress']),
+            'under_review' => $countStatuses($tabStatusMap['under_review']),
+            'revision' => $countStatuses($tabStatusMap['revision']),
+            'payment' => $countStatuses($tabStatusMap['payment']),
+            'completed' => $countStatuses($tabStatusMap['completed']),
+            'rejected' => $countStatuses($tabStatusMap['rejected']),
+        ];
+
+        if ($tab !== 'all' && !isset($tabStatusMap[$tab])) {
+            $tab = 'all';
+        }
+
+        $query = (clone $baseQuery)->with(['customer.user']);
+
+        if ($statusFilter !== null && $statusFilter !== '') {
+            $query->where('status', (int) $statusFilter);
+        } elseif ($tab !== 'all' && isset($tabStatusMap[$tab])) {
+            $query->whereIn('status', $tabStatusMap[$tab]);
+        }
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
+            $search = trim((string) $request->search);
+            $cleanId = preg_replace('/[^0-9]/', '', $search);
+            $query->where(function ($q) use ($search, $cleanId) {
                 $q->where('title', 'like', "%{$search}%")
                   ->orWhereHas('customer.user', function ($q2) use ($search) {
                       $q2->where('full_name', 'like', "%{$search}%");
                   });
+                if ($cleanId !== '') {
+                    $q->orWhere('id', (int) $cleanId);
+                }
             });
         }
 
-        $consultations = $query->latest()->get();
+        $consultations = $query->latest()->paginate(5)->withQueryString();
 
-        return view('designer.consultation.index', compact('consultations'));
+        return view('designer.consultation.index', compact('consultations', 'tab', 'tabCounts', 'statusFilter', 'typeFilter'));
     }
 
     public function consultationShow($id)
@@ -159,57 +215,135 @@ class DesignerController extends Controller
             ->where('status', \App\Models\Consultation::STATUS_ACTIVE)
             ->whereNotNull('chat_expires_at')
             ->where('chat_expires_at', '<', now())
-            ->where('is_chat_paused', false)
             ->update(['status' => \App\Models\Consultation::STATUS_COMPLETED]);
 
         $consultation = Consultation::where('id', $id)
             ->where('designer_id', $designer->id)
-            ->with(['customer.user', 'messages.sender', 'attachments', 'quotes'])
+            ->with(['customer.user', 'messages.sender', 'attachments', 'quotes', 'review.customer.user'])
             ->firstOrFail();
 
         return view('designer.consultation.show', compact('consultation'));
     }
 
-    public function downloadRabTemplate()
+    public function downloadRabTemplate(Request $request)
     {
-        $files = [];
-        
-        // Periksa folder public/templates (jamak)
-        $dirPlural = public_path('templates');
-        if (file_exists($dirPlural)) {
-            $files = array_merge($files, array_filter(glob($dirPlural . '/*'), 'is_file'));
+        $designer = Designer::with('user')->where('user_id', Auth::id())->first();
+        $consultation = null;
+        if ($request->filled('consultation_id') && $designer) {
+            $consultation = Consultation::with(['customer.user', 'designer.user'])
+                ->where('id', (int) $request->query('consultation_id'))
+                ->where('designer_id', $designer->id)
+                ->first();
         }
-        
-        // Periksa folder public/template (tunggal)
-        $dirSingular = public_path('template');
-        if (file_exists($dirSingular)) {
-            $files = array_merge($files, array_filter(glob($dirSingular . '/*'), 'is_file'));
+
+        $proposalNumber = \App\Models\ConsultationQuote::previewNextProposalNumber(null, $consultation?->id);
+
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $now = now();
+        $validUntil = $now->copy()->addDays(7);
+        $dateLabel = $now->format('d') . ' ' . ($bulan[(int) $now->format('n')] ?? $now->format('M')) . ' ' . $now->format('Y');
+        $validUntilLabel = $validUntil->format('d') . ' ' . ($bulan[(int) $validUntil->format('n')] ?? $validUntil->format('M')) . ' ' . $validUntil->format('Y');
+
+        $projectTitle = $consultation?->title ?: 'Desain Interior — [Nama / Tipe Ruangan]';
+        $clientName = $consultation?->customer?->user?->full_name ?: '[Nama Lengkap Klien]';
+        $clientEmail = $consultation?->customer?->user?->email ?: '[Email Klien]';
+        $consultationCode = $consultation ? '#DEC-' . str_pad($consultation->id, 5, '0', STR_PAD_LEFT) : '-';
+        $designerName = $designer?->studio_name ?: ($designer?->user?->full_name ?: (Auth::user()->full_name ?? 'Mitra Desainer DECOR'));
+        $designerSpecialty = $designer?->specialty ?: 'Desain Interior';
+        $designerEmail = $designer?->user?->email ?: (Auth::user()->email ?? '-');
+        $budgetRange = ($consultation?->budget_range && $consultation->budget_range !== '-') ? $consultation->budget_range : 'Sesuai Diskusi';
+
+        $tempFiles = [];
+        $zipEntries = [];
+
+        // 1. Contoh RAB PDF statis
+        $contohPath = public_path('templates/contoh-rab-decor.pdf');
+        if (file_exists($contohPath)) {
+            $zipEntries['contoh-rab-decor.pdf'] = $contohPath;
         }
-        
-        \Log::info("Files found in RAB template folders: " . json_encode($files));
-        
-        if (count($files) === 1) {
-            // Jika hanya ada satu file, unduh langsung
-            return response()->download($files[0]);
-        } elseif (count($files) > 1) {
-            // Jika ada lebih dari satu file, gabungkan ke dalam satu file ZIP secara dinamis
-            $zipFileName = 'template-dan-contoh-rab-decor.zip';
-            $zipPath = storage_path('app/' . $zipFileName);
-            
-            if (file_exists($zipPath)) {
-                @unlink($zipPath);
+
+        // 2. Generate Template RAB PDF dinamis (sudah terisi No. Surat RAB resmi & detail proyek)
+        $tempPdfPath = storage_path('app/temp-template-rab-' . uniqid() . '.pdf');
+        try {
+            \Barryvdh\DomPDF\Facade\Pdf::loadView('templates.rab-template-pdf', compact(
+                'proposalNumber',
+                'projectTitle',
+                'clientName',
+                'clientEmail',
+                'consultationCode',
+                'designerName',
+                'designerSpecialty',
+                'designerEmail',
+                'budgetRange',
+                'dateLabel',
+                'validUntilLabel'
+            ))->setPaper('a4', 'portrait')->save($tempPdfPath);
+
+            $zipEntries['template-rab-decor.pdf'] = $tempPdfPath;
+            $tempFiles[] = $tempPdfPath;
+        } catch (\Throwable $e) {
+            \Log::error('Gagal generate template RAB PDF dinamis: ' . $e->getMessage());
+            $staticPdf = public_path('templates/template-rab-decor.pdf');
+            if (file_exists($staticPdf)) {
+                $zipEntries['template-rab-decor.pdf'] = $staticPdf;
             }
-            
+        }
+
+        // 3. Personalisasi Template RAB Excel (.xlsx) dengan No. Surat RAB resmi & detail proyek
+        $baseXlsx = public_path('templates/template-rab-decor.xlsx');
+        if (file_exists($baseXlsx)) {
+            $tempXlsxPath = storage_path('app/temp-template-rab-' . uniqid() . '.xlsx');
+            if (@copy($baseXlsx, $tempXlsxPath)) {
+                $xlsxZip = new \ZipArchive();
+                if ($xlsxZip->open($tempXlsxPath) === true) {
+                    $replacements = [
+                        '[NO_SURAT_RAB]' => htmlspecialchars($proposalNumber, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                        '[JUDUL_PROYEK]' => htmlspecialchars($projectTitle, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                        '[NAMA_KLIEN]' => htmlspecialchars($clientName, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                        '[NAMA_DESAINER]' => htmlspecialchars($designerName, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                        '[ESTIMASI_ANGGARAN]' => htmlspecialchars($budgetRange, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                        '[TANGGAL]' => htmlspecialchars($dateLabel, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                    ];
+
+                    foreach (['xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml'] as $xmlEntry) {
+                        $xmlContent = $xlsxZip->getFromName($xmlEntry);
+                        if ($xmlContent !== false) {
+                            $updatedXml = str_replace(array_keys($replacements), array_values($replacements), $xmlContent);
+                            $xlsxZip->addFromString($xmlEntry, $updatedXml);
+                        }
+                    }
+                    $xlsxZip->close();
+                }
+                $zipEntries['template-rab-decor.xlsx'] = $tempXlsxPath;
+                $tempFiles[] = $tempXlsxPath;
+            }
+        }
+
+        if (count($zipEntries) > 0) {
+            $zipFileName = 'template-dan-contoh-rab-decor.zip';
+            $zipPath = storage_path('app/rab-bundle-' . uniqid() . '.zip');
+
             $zip = new \ZipArchive();
             if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
-                foreach ($files as $file) {
-                    $zip->addFile($file, basename($file));
+                foreach ($zipEntries as $entryName => $filePath) {
+                    $zip->addFile($filePath, $entryName);
                 }
                 $zip->close();
-                
-                \Log::info("Zipped " . count($files) . " files to: " . $zipPath);
-                return response()->download($zipPath)->deleteFileAfterSend(true);
+
+                foreach ($tempFiles as $tmp) {
+                    @unlink($tmp);
+                }
+
+                return response()->download($zipPath, $zipFileName)->deleteFileAfterSend(true);
             }
+        }
+
+        foreach ($tempFiles as $tmp) {
+            @unlink($tmp);
         }
 
         // Fallback jika tidak ada template kustom (mengunduh CSV dinamis)
@@ -244,20 +378,33 @@ class DesignerController extends Controller
             return back()->with('error', 'Anda tidak dapat mengirimkan RAB/Project Agreement untuk tipe Chat Consultation.');
         }
 
+        if (!in_array((int) $consultation->status, [Consultation::STATUS_ACTIVE, Consultation::STATUS_REVISION_REQUESTED], true)) {
+            return back()->with('error', 'RAB hanya dapat dikirim saat proyek berstatus Sedang Dikerjakan atau Perlu Revisi.');
+        }
+
+        $previousQuote = $consultation->quotes()->latest()->first();
+        $hasExistingRab = $previousQuote && !empty($previousQuote->items);
+        $isRevisionSubmit = (int) $consultation->status === Consultation::STATUS_REVISION_REQUESTED;
+
         $request->validate([
             'amount' => 'required|numeric|min:0',
             'notes' => 'nullable|string',
-            'rab_file' => 'required|file|mimes:pdf,xlsx,xls,csv,doc,docx,jpg,jpeg,png|max:10240',
+            'rab_file' => ($hasExistingRab ? 'nullable' : 'required') . '|file|mimes:pdf,xlsx,xls,csv,doc,docx,jpg,jpeg,png|max:10240',
             'design_image' => 'nullable|array',
             'design_image.*' => 'image|max:10240',
         ]);
 
-        $filePath = null;
-        $fileName = null;
+        $itemsPayload = null;
         if ($request->hasFile('rab_file')) {
             $file = $request->file('rab_file');
             $filePath = $file->store('consultations/quotes', 'public');
             $fileName = $file->getClientOriginalName();
+            $itemsPayload = json_encode([
+                'file_path' => $filePath,
+                'file_name' => $fileName,
+            ]);
+        } elseif ($hasExistingRab) {
+            $itemsPayload = is_string($previousQuote->items) ? $previousQuote->items : json_encode($previousQuote->items);
         }
 
         $designImagePaths = [];
@@ -293,15 +440,15 @@ class DesignerController extends Controller
             ]);
         }
 
+        $proposalNumber = \App\Models\ConsultationQuote::generateProposalNumber(null, (int) $id);
+
         $quote = \App\Models\ConsultationQuote::create([
             'consultation_id' => $id,
+            'proposal_number' => $proposalNumber,
             'amount' => $request->amount,
             'notes' => $request->notes,
-            'items' => json_encode([
-                'file_path' => $filePath,
-                'file_name' => $fileName,
-            ]),
-            'design_image' => !empty($designImagePaths) ? json_encode($designImagePaths) : null,
+            'items' => $itemsPayload,
+            'design_image' => !empty($designImagePaths) ? json_encode($designImagePaths) : ($previousQuote?->design_image),
             'status' => 'pending',
         ]);
 
@@ -312,13 +459,21 @@ class DesignerController extends Controller
         }
 
         // Send a message to chat about RAB
+        $chatNotice = $isRevisionSubmit
+            ? "Revisi Desain & RAB ({$proposalNumber}) telah dikirim. Silakan tinjau pada halaman Pelacakan Konsultasi."
+            : "Penawaran & RAB resmi ({$proposalNumber}) telah dikirim. Silakan tinjau pada halaman Pelacakan Konsultasi.";
+
         \App\Models\ConsultationMessage::create([
             'consultation_id' => $id,
             'sender_id' => Auth::id(),
-            'message' => "📄 RAB & Project Agreement telah dikirim. Silakan cek di Halaman Track Consultation.",
+            'message' => $chatNotice,
         ]);
 
-        return back()->with('success', 'RAB dan Project Agreement berhasil dikirim ke customer');
+        $flashMsg = $isRevisionSubmit
+            ? "Revisi Desain & RAB ({$proposalNumber}) berhasil dikirim ke klien."
+            : "RAB & Penawaran ({$proposalNumber}) berhasil dikirim ke klien.";
+
+        return back()->with('success', $flashMsg);
     }
 
     public function updateConsultationStatus(Request $request, $id)
@@ -328,14 +483,28 @@ class DesignerController extends Controller
         ]);
 
         $consultation = Consultation::findOrFail($id);
-        
-        // Custom logic for rejection if needed
-        if ($request->status == Consultation::STATUS_REJECTED) {
-            // Rejection logic (maybe notify customer)
+        $currentStatus = (int) $consultation->status;
+        $targetStatus = (int) $request->status;
+
+        // Kunci alur satu arah (tidak bisa mundur atau lompat tahap)
+        $allowedTransitions = [
+            Consultation::STATUS_WAITING_APPROVAL => [Consultation::STATUS_WAITING_CONSULTATION_FEE, Consultation::STATUS_REJECTED],
+            Consultation::STATUS_WAITING_BRIEF => [Consultation::STATUS_ACTIVE],
+        ];
+        if ($consultation->consultation_type === 'chat_consultation') {
+            $allowedTransitions[Consultation::STATUS_ACTIVE] = [Consultation::STATUS_COMPLETED];
+        }
+
+        if (
+            in_array($currentStatus, [Consultation::STATUS_COMPLETED, Consultation::STATUS_REJECTED], true) ||
+            !isset($allowedTransitions[$currentStatus]) ||
+            !in_array($targetStatus, $allowedTransitions[$currentStatus], true)
+        ) {
+            return back()->with('error', 'Tahap konsultasi sudah terkunci dan tidak dapat diubah ke status tersebut.');
         }
 
         $consultation->update([
-            'status' => $request->status,
+            'status' => $targetStatus,
         ]);
 
         if ($request->status == Consultation::STATUS_COMPLETED) {
@@ -412,9 +581,6 @@ class DesignerController extends Controller
         ]);
 
         $consultation = Consultation::findOrFail($id);
-        if ($consultation->is_chat_paused) {
-            return back()->with('error', 'Sesi chat sedang dijeda. Tekan Resume untuk melanjutkan.');
-        }
         if ($consultation->is_chat_expired) {
             return back()->with('error', 'Waktu chat konsultasi telah habis.');
         }
@@ -440,9 +606,6 @@ class DesignerController extends Controller
         return back()->with('success', 'Pesan berhasil dikirim');
     }
 
-    /**
-     * Jeda sesi chat konsultasi berbayar (sisi desainer).
-     */
     public function pauseConsultationChat($id)
     {
         $designer = Designer::where('user_id', Auth::id())->firstOrFail();
@@ -463,9 +626,14 @@ class DesignerController extends Controller
             return back()->with('info', 'Sesi chat sudah dalam keadaan dijeda.');
         }
 
-        $remaining = $consultation->chat_expires_at
-            ? max(0, now()->diffInSeconds($consultation->chat_expires_at, false))
-            : 0;
+        // Sesi lama bisa belum punya timer (mis. dibuat langsung aktif dari
+        // aplikasi mobile). Beri timer penuh dulu supaya sisa waktu benar.
+        if (! $consultation->chat_expires_at) {
+            $consultation->chat_expires_at = now()->addSeconds(Consultation::CHAT_DURATION_SECONDS);
+        }
+
+        // Dibulatkan ke atas: jeda di detik terakhir tetap menyisakan waktu.
+        $remaining = max(0, (int) ceil(now()->diffInSeconds($consultation->chat_expires_at, false)));
 
         $consultation->update([
             'is_chat_paused' => true,
@@ -511,6 +679,35 @@ class DesignerController extends Controller
         return back()->with('success', 'Sesi chat dilanjutkan.');
     }
 
+    /**
+     * Akhiri sesi chat konsultasi lebih awal dari sisi desainer.
+     */
+    public function endConsultationChat($id)
+    {
+        $designer = Designer::where('user_id', Auth::id())->firstOrFail();
+
+        $consultation = Consultation::where('id', $id)
+            ->where('designer_id', $designer->id)
+            ->firstOrFail();
+
+        if ($consultation->consultation_type !== 'chat_consultation') {
+            return back()->with('error', 'Hanya sesi chat konsultasi yang dapat diakhiri dari sini.');
+        }
+
+        if ($consultation->status !== Consultation::STATUS_ACTIVE) {
+            return back()->with('error', 'Sesi chat tidak dalam status aktif.');
+        }
+
+        $consultation->update([
+            'status' => Consultation::STATUS_COMPLETED,
+            'is_chat_paused' => false,
+            'chat_paused_at' => null,
+            'remaining_chat_seconds' => null,
+        ]);
+
+        return back()->with('success', 'Sesi chat telah diakhiri. Riwayat pesan tetap tersimpan.');
+    }
+
     public function uploadConsultationAttachment(Request $request, $id)
     {
         $request->validate([
@@ -533,17 +730,32 @@ class DesignerController extends Controller
         return back()->with('error', 'Gagal mengunggah file');
     }
 
-    public function portfolioIndex()
+    public function portfolioIndex(Request $request)
     {
         $designer = Designer::where('user_id', Auth::id())->firstOrFail();
-        $portfolios = DesignerPortfolio::where('designer_id', $designer->id)->latest()->get();
+        $activeCategory = trim((string) $request->query('category', ''));
+
+        $query = DesignerPortfolio::where('designer_id', $designer->id);
+
+        if ($activeCategory === 'Completed Project') {
+            $query->where(function ($q) {
+                $q->whereNotNull('consultation_id')
+                  ->orWhereRaw('LOWER(category) = ?', ['completed project']);
+            });
+        } elseif (in_array($activeCategory, ['Residential', 'Commercial', 'Hospitality'], true)) {
+            $query->whereRaw('LOWER(category) = ?', [strtolower($activeCategory)]);
+        } else {
+            $activeCategory = '';
+        }
+
+        $portfolios = $query->latest()->paginate(5)->withQueryString();
 
         $manualPortfoliosCount = DesignerPortfolio::where('designer_id', $designer->id)
             ->whereNull('consultation_id')
             ->count();
         $maxManualPortfolios = 5;
 
-        return view('designer.portfolio.index', compact('portfolios', 'designer', 'manualPortfoliosCount', 'maxManualPortfolios'));
+        return view('designer.portfolio.index', compact('portfolios', 'designer', 'manualPortfoliosCount', 'maxManualPortfolios', 'activeCategory'));
     }
 
     public function portfolioCreate()
@@ -589,12 +801,6 @@ class DesignerController extends Controller
 
         $path = $request->file('image')->store('designers/portfolios', 'public');
 
-        // Jika designer sudah pernah punya portofolio yang di-approve oleh admin,
-        // maka upload portofolio selanjutnya otomatis langsung approved.
-        $hasApprovedPortfolio = DesignerPortfolio::where('designer_id', $designer->id)
-            ->where('status', 'approved')
-            ->exists();
-
         DesignerPortfolio::create([
             'designer_id' => $designer->id,
             'consultation_id' => null,
@@ -606,7 +812,6 @@ class DesignerController extends Controller
             'budget' => $request->budget,
             'area' => $request->area,
             'duration' => $request->duration,
-            'status' => $hasApprovedPortfolio ? 'approved' : 'pending',
         ]);
 
         return redirect()->route('designer.portfolio.index')->with('success', 'Portfolio berhasil ditambahkan!');
@@ -722,19 +927,20 @@ class DesignerController extends Controller
             $query->where('rating', $request->rating);
         }
 
-        $reviews = $query->get();
+        $allReviews = (clone $query)->get();
+        $reviews = $query->paginate(5)->withQueryString();
 
-        $totalReviews   = $reviews->count();
-        $avgRating      = $totalReviews > 0 ? round($reviews->avg('rating'), 1) : 0;
+        $totalReviews   = $allReviews->count();
+        $avgRating      = $totalReviews > 0 ? round($allReviews->avg('rating'), 1) : 0;
         $ratingCounts   = [];
         for ($i = 5; $i >= 1; $i--) {
-            $cnt = $reviews->where('rating', $i)->count();
+            $cnt = $allReviews->where('rating', $i)->count();
             $ratingCounts[$i] = [
                 'count'   => $cnt,
                 'percent' => $totalReviews > 0 ? round(($cnt / $totalReviews) * 100) : 0,
             ];
         }
-        $repliedCount   = $reviews->whereNotNull('designer_reply')->count();
+        $repliedCount   = $allReviews->whereNotNull('designer_reply')->count();
         $responseRate   = $totalReviews > 0 ? round(($repliedCount / $totalReviews) * 100, 1) : 0;
 
         return view('designer.reviews', compact(
@@ -790,6 +996,7 @@ class DesignerController extends Controller
         $messages = [];
         $timeLeft = 0;
         $isFreeChat = false;
+        $latestConsultation = null;
 
         $b2bConversations = collect();
         $activeRfq = null;
@@ -831,6 +1038,11 @@ class DesignerController extends Controller
                             $timeLeft = (int) now()->diffInSeconds($freeConsultation->expires_at);
                         }
                     }
+
+                    $latestConsultation = \App\Models\Consultation::where('customer_id', $customer->id)
+                        ->where('designer_id', $designer->id)
+                        ->latest()
+                        ->first();
                 }
                 $messages = \App\Models\Chat::where(function ($q) use ($authId, $userId) {
                     $q->where('sender_id', $authId)->where('receiver_id', $userId);
@@ -874,7 +1086,9 @@ class DesignerController extends Controller
 
             $rfqId = $request->input('rfq');
             if ($rfqId) {
-                $activeRfq = \App\Models\B2bRfq::forDesigner($designer->id)->findOrFail($rfqId);
+                $activeRfq = \App\Models\B2bRfq::forDesigner($designer->id)
+                    ->with(['seller.user', 'latestQuotation', 'order'])
+                    ->findOrFail($rfqId);
 
                 $b2bMessages = $activeRfq->negotiations()->with('sender')->oldest()->get();
 
@@ -888,7 +1102,7 @@ class DesignerController extends Controller
         }
 
         return view('designer.chat.chat', compact(
-            'tab', 'conversations', 'activeChat', 'messages', 'timeLeft', 'isFreeChat',
+            'tab', 'conversations', 'activeChat', 'messages', 'timeLeft', 'isFreeChat', 'latestConsultation',
             'b2bConversations', 'activeRfq', 'b2bMessages', 'b2bUnread'
         ));
     }
@@ -1085,22 +1299,24 @@ class DesignerController extends Controller
                 ->with('warning', 'Peringatan: Start Date tidak boleh mendahului/melebihi End Date. Sistem telah mereset filter ke 30 hari terakhir.');
         }
 
-        $consultations = \App\Models\Consultation::with(['quotes' => function($q) {
+        $consultationsQuery = \App\Models\Consultation::with(['quotes' => function($q) {
                 $q->where('status', 'accepted');
             }, 'customer.user'])
             ->where('designer_id', $designer->id)
             ->whereBetween('updated_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
             ->where('status', \App\Models\Consultation::STATUS_COMPLETED)
-            ->orderBy('updated_at', 'desc')
-            ->get();
+            ->orderBy('updated_at', 'desc');
+
+        $allConsultations = (clone $consultationsQuery)->get();
+        $consultations = $consultationsQuery->paginate(5)->withQueryString();
             
         $periodRevenue = 0;
-        foreach($consultations as $c) {
+        foreach($allConsultations as $c) {
             $quote = $c->quotes->first();
             if ($quote) $periodRevenue += $quote->amount;
         }
 
-        $projectsCompleted = $consultations->count();
+        $projectsCompleted = $allConsultations->count();
         $avgProjectValue = $projectsCompleted > 0 ? $periodRevenue / $projectsCompleted : 0;
 
         $totalConsultationsPeriod = \App\Models\Consultation::where('designer_id', $designer->id)
@@ -1112,11 +1328,11 @@ class DesignerController extends Controller
         // Group by day for simple line chart
         $chartLabels = [];
         $chartData = [];
-        $grouped = $consultations->groupBy(function($item) {
+        $grouped = $allConsultations->groupBy(function($item) {
             return $item->updated_at->format('M d');
         });
 
-        if ($consultations->count() > 0) {
+        if ($allConsultations->count() > 0) {
             foreach ($grouped->sortBy(function($val, $key) { return \Carbon\Carbon::parse($key)->timestamp; }) as $key => $items) {
                 $chartLabels[] = $key;
                 $dailySum = 0;

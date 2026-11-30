@@ -37,22 +37,18 @@ class SellerController extends Controller
             $q->where('seller_id', $seller->id);
         })->whereIn('status', ['pending', 'unpaid'])->count();
 
-        // 3. Estimasi Pendapatan (Hanya yang sudah diproses ke atas)
-        $estimatedRevenue = OrderItem::whereHas('product', function ($q) use ($seller) {
+        // 3. Estimasi Pendapatan (Pesanan reguler diproses ke atas + Proyek B2B yang sudah dicairkan Admin)
+        $retailRevenue = OrderItem::whereHas('product', function ($q) use ($seller) {
             $q->where('seller_id', $seller->id);
         })->whereHas('order', function ($q) {
             $q->whereIn('status', ['processing', 'shipped', 'delivered', 'completed']);
         })->sum(DB::raw('price * quantity'));
 
-        // 3b. Pendapatan B2B yang dananya sudah dirilis ke seller (BAST ditandatangani).
-        // Patokan utamanya payment_status, karena status produksi bisa tertinggal
-        // (mis. DELIVERED) walau escrow sudah dicairkan ke seller.
-        $b2bRevenue = B2bOrder::whereHas('rfq', function ($q) use ($seller) {
+        $b2bPaidRevenue = B2bOrder::whereHas('rfq', function ($q) use ($seller) {
             $q->where('seller_id', $seller->id);
-        })->where('payment_status', B2bOrder::PAYMENT_RELEASED)
-            ->sum('total_amount');
+        })->where('payout_status', B2bOrder::PAYOUT_PAID)->sum('total_amount');
 
-        $estimatedRevenue += $b2bRevenue;
+        $estimatedRevenue = (float) $retailRevenue + (float) $b2bPaidRevenue;
 
         // 4. Rating Toko (Rata-rata review produk)
         $averageRating = Review::whereHas('product', function ($q) use ($seller) {
@@ -74,7 +70,13 @@ class SellerController extends Controller
                     ->whereBetween('created_at', [$start, $end]);
             })->sum(DB::raw('price * quantity'));
 
-            $revenueData[] = (float) $rev;
+            $b2bRev = B2bOrder::whereHas('rfq', function ($q) use ($seller) {
+                $q->where('seller_id', $seller->id);
+            })->where('payout_status', B2bOrder::PAYOUT_PAID)
+                ->whereRaw('COALESCE(payout_paid_at, updated_at) BETWEEN ? AND ?', [$start, $end])
+                ->sum('total_amount');
+
+            $revenueData[] = (float) $rev + (float) $b2bRev;
         }
 
         // Ambil daftar tahun dari order (untuk filter) + Tambahkan minimal 3 tahun terakhir
@@ -89,14 +91,10 @@ class SellerController extends Controller
         $availableYears = array_unique(array_merge($dbYears, $defaultYears));
         rsort($availableYears); // Urutkan dari yang terbaru
 
-        // 6. Pesanan Terbaru (hanya item milik seller ini)
+        // 6. Pesanan Terbaru
         $recentOrders = Order::whereHas('orderItems.product', function ($q) use ($seller) {
             $q->where('seller_id', $seller->id);
-        })->with([
-            'customer.user',
-            'orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $seller->id)),
-            'orderItems.product.images',
-        ])
+        })->with(['customer.user'])
             ->latest()
             ->take(5)
             ->get();
@@ -156,15 +154,6 @@ class SellerController extends Controller
 
     public function reportIndex(Request $request)
     {
-        if ($request->has('start_date') && $request->has('end_date')) {
-            $request->validate([
-                'start_date' => 'required|date',
-                'end_date' => 'required|date|after_or_equal:start_date',
-            ], [
-                'end_date.after_or_equal' => 'Periode tidak valid: Sampai Tanggal tidak boleh mendahului Dari Tanggal.',
-            ]);
-        }
-
         $seller = Seller::where('user_id', Auth::id())->first();
 
         $startDate = $request->get('start_date', now()->startOfMonth()->toDateString());
@@ -192,11 +181,30 @@ class SellerController extends Controller
         $allTransactions = (clone $baseQuery)->latest()->get();
         $transactions = (clone $baseQuery)->latest()->paginate(5)->withQueryString();
 
-        $totalRevenue = $allTransactions->sum(fn($item) => $item->price * $item->quantity);
+        $b2bPaidOrders = collect();
+        if (!$request->filled('category_id')) {
+            $b2bQuery = B2bOrder::whereHas('rfq', function ($q) use ($seller) {
+                $q->where('seller_id', $seller->id);
+            })->where('payout_status', B2bOrder::PAYOUT_PAID)
+                ->whereRaw('COALESCE(payout_paid_at, updated_at) BETWEEN ? AND ?', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+
+            if ($request->filled('search')) {
+                $s = trim((string) $request->input('search'));
+                $b2bQuery->where(function ($q) use ($s) {
+                    $q->where('order_number', 'like', "%{$s}%")
+                        ->orWhereHas('rfq', fn ($rq) => $rq->where('project_name', 'like', "%{$s}%"));
+                });
+            }
+
+            $b2bPaidOrders = $b2bQuery->get();
+        }
+
+        $totalRevenue = (float) $allTransactions->sum(fn($item) => $item->price * $item->quantity)
+            + (float) $b2bPaidOrders->sum('total_amount');
 
         $newOrdersCount = 0; // Transactions are now filtered to completed only
 
-        $orderCount = $allTransactions->groupBy('order_id')->count();
+        $orderCount = $allTransactions->groupBy('order_id')->count() + $b2bPaidOrders->count();
         $averageOrder = $orderCount > 0 ? $totalRevenue / $orderCount : 0;
 
         return view('seller.reports', compact(
@@ -231,7 +239,14 @@ class SellerController extends Controller
             ->latest()
             ->get();
 
-        $totalRevenue = $transactions->sum(fn($item) => $item->price * $item->quantity);
+        $b2bPaidSum = !$request->filled('category_id')
+            ? (float) B2bOrder::whereHas('rfq', fn ($q) => $q->where('seller_id', $seller->id))
+                ->where('payout_status', B2bOrder::PAYOUT_PAID)
+                ->whereRaw('COALESCE(payout_paid_at, updated_at) BETWEEN ? AND ?', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+                ->sum('total_amount')
+            : 0.0;
+
+        $totalRevenue = (float) $transactions->sum(fn($item) => $item->price * $item->quantity) + $b2bPaidSum;
 
         $pdf = Pdf::loadView('seller.pdf_report', compact(
             'transactions',
@@ -335,7 +350,7 @@ class SellerController extends Controller
                     ->orWhere(function ($q) use ($authId, $userId) {
                         $q->where('sender_id', $userId)->where('receiver_id', $authId);
                     })
-                    ->with('product.images')
+                    ->with('product')
                     ->oldest()
                     ->get();
 
@@ -424,7 +439,6 @@ class SellerController extends Controller
     {
         $seller = Seller::where('user_id', Auth::id())->first();
         $query = Product::with(['images', 'category'])
-            ->withCount('images')
             ->where('seller_id', $seller->id);
 
         if ($request->has('search') && $request->search != '') {
@@ -450,82 +464,39 @@ class SellerController extends Controller
         $seller = Seller::where('user_id', Auth::id())->first();
 
         $request->validate([
-            'name' => 'required|string|max:255',
             'price' => 'required|numeric|min:0|max:1000000000',
-            'stock' => 'nullable|integer|min:0',
-            'images' => 'required|array|min:1|max:8',
-            'images.*' => 'image|mimes:jpeg,png,jpg,webp|max:8192',
-        ], array_merge([
+        ], [
             'price.max' => 'Harga produk tidak valid (terlalu mahal). Maksimal Rp 1.000.000.000',
             'price.min' => 'Harga produk tidak boleh kurang dari 0',
-        ], $this->productImageMessages()));
+        ]);
 
-        // Alur validasi:
-        // - Produk BARU (belum pernah diajukan seller ini) => status "pending", wajib kurasi admin.
-        // - Produk yang SAMA sudah pernah diajukan dan sudah lolos kurasi (approved)
-        //   => tidak divalidasi ulang, langsung mengikuti status approved.
-        //   Produk duplikat yang sebelumnya masih pending/ditolak tetap "pending".
-        $productName = trim((string) $request->name);
-        $existingProduct = Product::where('seller_id', $seller->id)
-            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($productName)])
-            ->orderByRaw("CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END")
-            ->first();
+        // 1. Simpan data produk utama
+        $product = Product::create([
+            'seller_id' => $seller->id,
+            'category_id' => $request->category_id,
+            'style' => $request->style,
+            'material' => $request->material,
+            'name' => $request->name,
+            'description' => $request->description,
+            'price' => $request->price,
+            'stock' => $request->stock,
+        ]);
 
-        $initialStatus = ($existingProduct && $existingProduct->status === 'approved')
-            ? 'approved'
-            : 'pending';
-
-        $storedPaths = [];
-
-        try {
-            DB::beginTransaction();
-
-            // 1. Simpan data produk utama
-            $product = Product::create([
-                'seller_id' => $seller->id,
-                'category_id' => $request->category_id,
-                'style' => $request->style,
-                'material' => $request->material,
-                'name' => $request->name,
-                'description' => $request->description,
-                'price' => $request->price,
-                'stock' => $request->stock,
-                'status' => $initialStatus,
-            ]);
-
-            // 2. Simpan semua gambar (multi-foto) sesuai urutan upload.
-            //    Foto pertama menjadi foto utama (sort_order = 1).
-            $order = 1;
-
-            foreach ($request->file('images') as $file) {
+        // 2. Simpan gambar ke database
+        if ($request->hasFile('images')) {
+            foreach($request->file('images') as $file) {
+                // Simpan file fisik
                 $path = $file->store('products', 'public');
-                $storedPaths[] = $path;
 
+                // Simpan record ke tabel product_images
                 ProductImage::create([
                     'product_id' => $product->id,
-                    'img_url' => '/storage/' . $path,
-                    'sort_order' => $order++,
+                    'img_url' => '/storage/' . $path
                 ]);
             }
-
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            foreach ($storedPaths as $path) {
-                Storage::disk('public')->delete($path);
-            }
-
-            report($e);
-
-            return back()->withInput()->with('error', 'Produk gagal disimpan karena salah satu foto tidak dapat diproses. Perkecil ukuran foto lalu coba lagi.');
         }
 
-        $message = ($existingProduct && $existingProduct->status === 'approved')
-            ? 'Produk ' . $product->name . ' sudah pernah lolos kurasi, sehingga langsung dipublikasikan tanpa validasi ulang.'
-            : 'Produk ' . $product->name . ' berhasil ditambahkan dan menunggu validasi admin.';
-
-        return redirect()->route('seller.products.index')->with('success', $message);
+        return redirect()->route('seller.products.index')->with('success', 'Produk ' . $product->name . ' berhasil ditambahkan!');
     }
 
     // EDIT: Form Ubah
@@ -558,144 +529,43 @@ class SellerController extends Controller
 
         $request->validate([
             'price' => 'required|numeric|min:0|max:1000000000',
-            'images' => 'nullable|array|max:8',
-            'images.*' => 'image|mimes:jpeg,png,jpg,webp|max:8192',
-            'image_order' => 'nullable|array',
-            'image_order.*' => 'integer',
-            'primary_target' => 'nullable|string|max:20',
-            'delete_images' => 'nullable|array',
-            'delete_images.*' => 'integer',
-        ], array_merge([
+        ], [
             'price.max' => 'Harga produk tidak valid (terlalu mahal). Maksimal Rp 1.000.000.000',
             'price.min' => 'Harga produk tidak boleh kurang dari 0',
-        ], $this->productImageMessages()));
+        ]);
 
-        $storedPaths = [];
-        $pathsToDelete = [];
+        $product->update([
+            'category_id' => $request->category_id,
+            'style' => $request->style,
+            'material' => $request->material,
+            'name' => $request->name,
+            'description' => $request->description,
+            'price' => $request->price,
+            'stock' => $request->stock,
+        ]);
 
-        try {
-            DB::beginTransaction();
-
-            $product->update([
-                'category_id' => $request->category_id,
-                'style' => $request->style,
-                'material' => $request->material,
-                'name' => $request->name,
-                'description' => $request->description,
-                'price' => $request->price,
-                'stock' => $request->stock,
-                // Produk yang pernah ditolak wajib ditinjau ulang setelah diperbaiki seller.
-                // Produk pending tetap pending, produk approved tidak perlu validasi ulang.
-                'status' => $product->status === 'rejected' ? 'pending' : $product->status,
-            ]);
-
-            $deleteIds = collect($request->input('delete_images', []))
-                ->map(fn ($value) => (int) $value)
-                ->filter()
-                ->unique()
-                ->values();
-
-            // Pisahkan gambar yang dihapus dan yang tetap dipakai
-            $remaining = collect();
-            foreach ($product->images()->get() as $image) {
-                if ($deleteIds->contains($image->id)) {
-                    $pathsToDelete[] = $this->storageRelativePath($image->img_url);
-                    $image->delete();
-                } else {
-                    $remaining->push($image);
+        // Hapus gambar yang dipilih untuk dihapus
+        if ($request->has('delete_images')) {
+            foreach ($request->delete_images as $imageId) {
+                $img = ProductImage::where('id', $imageId)->where('product_id', $product->id)->first();
+                if ($img) {
+                    $oldPath = str_replace('/storage/', '', $img->img_url);
+                    Storage::disk('public')->delete($oldPath);
+                    $img->delete();
                 }
             }
-
-            // Tambah gambar baru (append)
-            $newImages = [];
-            if ($request->hasFile('images')) {
-                foreach ($request->file('images') as $file) {
-                    $path = $file->store('products', 'public');
-                    $storedPaths[] = $path;
-                    $newImages[] = ProductImage::create([
-                        'product_id' => $product->id,
-                        'img_url' => '/storage/' . $path,
-                        'sort_order' => 0,
-                    ]);
-                }
-            }
-
-            // Hormati urutan dari UI; id di luar produk ini diabaikan
-            $byId = $remaining->keyBy('id');
-            $ordered = [];
-            foreach ((array) $request->input('image_order', []) as $imageId) {
-                $imageId = (int) $imageId;
-                if ($byId->has($imageId)) {
-                    $ordered[] = $byId->get($imageId);
-                    $byId->forget($imageId);
-                }
-            }
-            foreach ($byId as $image) {
-                $ordered[] = $image;
-            }
-
-            $allImages = array_merge($ordered, $newImages);
-
-            if (count($allImages) === 0) {
-                DB::rollBack();
-
-                foreach ($storedPaths as $path) {
-                    Storage::disk('public')->delete($path);
-                }
-
-                return back()->withInput()->with('error', 'Produk harus memiliki minimal satu foto.');
-            }
-
-            // Foto utama pilihan seller (format: "img:12" atau "new:0")
-            $primary = null;
-            $target = (string) $request->input('primary_target', '');
-
-            if (preg_match('/^img:(\d+)$/', $target, $match)) {
-                foreach ($allImages as $image) {
-                    if ((int) $image->id === (int) $match[1]) {
-                        $primary = $image;
-                        break;
-                    }
-                }
-            } elseif (preg_match('/^new:(\d+)$/', $target, $match)) {
-                $primary = $newImages[(int) $match[1]] ?? null;
-            }
-
-            if ($primary) {
-                $allImages = array_merge(
-                    [$primary],
-                    array_values(array_filter(
-                        $allImages,
-                        fn ($image) => (int) $image->id !== (int) $primary->id
-                    ))
-                );
-            }
-
-            // Normalisasi sort_order: 1 = foto utama
-            $order = 1;
-            foreach ($allImages as $image) {
-                if ((int) $image->sort_order !== $order) {
-                    $image->update(['sort_order' => $order]);
-                }
-                $order++;
-            }
-
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            foreach ($storedPaths as $path) {
-                Storage::disk('public')->delete($path);
-            }
-
-            report($e);
-
-            return back()->withInput()->with('error', 'Perubahan produk gagal disimpan karena salah satu foto tidak dapat diproses. Perkecil ukuran foto lalu coba lagi.');
         }
 
-        // Hapus file fisik setelah transaksi sukses
-        foreach ($pathsToDelete as $path) {
-            Storage::disk('public')->delete($path);
+        // Proses jika Seller mengupload gambar baru saat edit (APPEND)
+        if ($request->hasFile('images')) {
+            // Simpan gambar baru
+            foreach($request->file('images') as $file) {
+                $path = $file->store('products', 'public');
+                ProductImage::create([
+                    'product_id' => $product->id,
+                    'img_url' => '/storage/' . $path
+                ]);
+            }
         }
 
         return redirect()->route('seller.products.index')->with('success', 'Detail produk berhasil diperbarui!');
@@ -714,7 +584,7 @@ class SellerController extends Controller
         // Hapus gambar fisik dari storage sebelum menghapus data
         $images = ProductImage::where('product_id', $product->id)->get();
         foreach ($images as $img) {
-            $path = $this->storageRelativePath($img->img_url);
+            $path = str_replace('/storage/', '', $img->img_url);
             Storage::disk('public')->delete($path);
         }
 
@@ -732,13 +602,26 @@ class SellerController extends Controller
     {
         $seller = Seller::where('user_id', Auth::id())->first();
 
-        $query = Order::whereHas('orderItems.product', function ($q) use ($seller) {
+        $baseOrderQuery = Order::whereHas('orderItems.product', function ($q) use ($seller) {
             $q->where('seller_id', $seller->id);
-        })->with([
-            'customer.user',
-            'orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $seller->id)),
-            'orderItems.product.images',
-        ])->latest();
+        });
+
+        $rawCounts = (clone $baseOrderQuery)
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $statusCounts = [
+            'all' => (int) $rawCounts->sum(),
+            'pending' => (int) ($rawCounts['pending'] ?? 0),
+            'waiting_verification' => (int) ($rawCounts['waiting_verification'] ?? 0),
+            'paid' => (int) ($rawCounts['paid'] ?? 0),
+            'shipped' => (int) ($rawCounts['shipped'] ?? 0),
+            'completed' => (int) ($rawCounts['completed'] ?? 0),
+            'cancelled' => (int) ($rawCounts['cancelled'] ?? 0),
+        ];
+
+        $query = (clone $baseOrderQuery)->with(['customer.user', 'orderItems.product.images'])->latest();
 
         if ($request->has('status') && $request->status != 'all') {
             $query->where('status', $request->status);
@@ -759,46 +642,32 @@ class SellerController extends Controller
         $orders = $query->paginate(5)->withQueryString();
         $currentStatus = $request->query('status', 'all');
 
-        return view('seller.orders.index', compact('orders', 'currentStatus'));
+        return view('seller.orders.index', compact('orders', 'currentStatus', 'statusCounts'));
     }
 
     public function updateOrderStatus(Request $request, $id)
     {
-        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
-            'status' => 'required|in:pending,waiting_verification,paid,processing,shipped,completed,cancelled',
-            'tracking_number' => 'nullable|string|max:100|required_if:status,shipped',
-        ], [
-            'status.required' => 'Status pesanan wajib dipilih.',
-            'status.in' => 'Status pesanan tidak valid.',
-            'tracking_number.required_if' => 'Nomor resi wajib diisi saat menandai pesanan sebagai Dikirim (shipped).',
-            'tracking_number.max' => 'Nomor resi maksimal 100 karakter.',
+        $order = Order::with(['customer', 'orderItems'])->findOrFail($id);
+        $order->update([
+            'status' => $request->status
         ]);
 
-        // Pastikan pesanan ini memang berisi produk milik seller yang login
-        $order = $this->findSellerOrder($id);
+        $statusMap = [
+            'paid' => ['Pembayaran Dikonfirmasi', 'Pembayaran Anda telah diterima. Pesanan segera kami proses.'],
+            'processing' => ['Sedang Diproses', 'Pesanan Anda sedang dikemas dan disiapkan untuk pengiriman.'],
+            'shipped' => ['Dalam Pengiriman', 'Pesanan Anda telah diserahkan ke kurir dan sedang dalam perjalanan.'],
+            'completed' => ['Pesanan Selesai', 'Terima kasih telah berbelanja di DECOR.'],
+            'cancelled' => ['Pesanan Dibatalkan', 'Pesanan ini telah dibatalkan. Hubungi kami jika ada pertanyaan.'],
+        ];
 
-        if ($validator->fails()) {
-            return back()
-                ->withErrors($validator)
-                ->withInput()
-                ->with('status_order_id', $order->id);
+        if (isset($statusMap[$request->status])) {
+            [$label, $note] = $statusMap[$request->status];
+            $this->notifyCustomerOrderUpdate($order, $label, $note);
         }
 
-        $data = ['status' => $request->status];
-
-        // Resi hanya diubah kalau diisi, supaya status lain tidak menghapus resi lama.
-        if ($request->filled('tracking_number')) {
-            $data['tracking_number'] = trim($request->tracking_number);
-        }
-
-        $order->update($data);
-
-        return back()->with('success', 'Status pesanan #' . $id . ' berhasil diperbarui!');
+        return back()->with('success', 'Status pesanan #' . $id . ' berhasil diperbarui dan terkirim ke chat pelanggan!');
     }
 
-    /**
-     * Ambil seller milik user login.
-     */
     private function currentSeller()
     {
         return Seller::where('user_id', Auth::id())->firstOrFail();
@@ -860,55 +729,43 @@ class SellerController extends Controller
             'action' => 'required|in:approve,reject',
         ]);
 
-        $order = $this->findSellerOrder($id);
+        $order = Order::with(['customer', 'orderItems'])->findOrFail($id);
 
         if ($request->action === 'approve') {
             $order->update(['status' => 'paid']);
+            $this->notifyCustomerOrderUpdate($order, 'Pembayaran Dikonfirmasi', 'Pembayaran Anda telah diverifikasi. Pesanan segera kami siapkan.');
             return back()->with('success', 'Pembayaran untuk pesanan #' . $id . ' berhasil dikonfirmasi!');
         } else {
             $order->update(['status' => 'pending', 'payment_proof' => null]);
+            $this->notifyCustomerOrderUpdate($order, 'Bukti Pembayaran Perlu Diunggah Ulang', 'Mohon unggah ulang bukti pembayaran yang jelas pada halaman pesanan Anda.');
             return back()->with('error', 'Pembayaran untuk pesanan #' . $id . ' ditolak. Customer diminta mengupload ulang.');
         }
     }
 
-    // READ: Detail Pesanan (show.blade.php)
     public function showOrder($id)
     {
-        $order = $this->loadSellerOrder($this->findSellerOrder($id), ['customer.user', 'productReturn']);
-        $isMultiSellerOrder = $this->orderHasOtherSellers($order);
-
-        return view('seller.orders.show', compact('order', 'isMultiSellerOrder'));
+        $order = Order::with(['customer.user', 'orderItems.product.images', 'productReturn'])->findOrFail($id);
+        return view('seller.orders.show', compact('order'));
     }
 
     // CETAK: Invoice (invoice.blade.php)
     public function printInvoice($id)
     {
-        $order = $this->loadSellerOrder($this->findSellerOrder($id), [
-            'customer.user',
-            'orderItems.product.seller',
-        ]);
-        $isMultiSellerOrder = $this->orderHasOtherSellers($order);
-
-        return view('seller.orders.invoice', compact('order', 'isMultiSellerOrder'));
+        $order = Order::with(['customer.user', 'orderItems.product.seller'])->findOrFail($id);
+        return view('seller.orders.invoice', compact('order'));
     }
 
     public function downloadPdfInvoice($id)
     {
-        $order = $this->loadSellerOrder($this->findSellerOrder($id), ['customer.user']);
-        $isMultiSellerOrder = $this->orderHasOtherSellers($order);
-
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order', 'isMultiSellerOrder'));
+        $order = Order::with(['customer.user', 'orderItems.product'])->findOrFail($id);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order'));
         return $pdf->download('invoice-' . $order->id . '.pdf');
     }
 
     // CETAK: Label Pengiriman (label.blade.php)
     public function printLabel($id)
     {
-        $order = $this->loadSellerOrder($this->findSellerOrder($id), [
-            'customer.user',
-            'orderItems.product.seller',
-        ]);
-
+        $order = Order::with(['customer.user'])->findOrFail($id);
         return view('seller.orders.label', compact('order'));
     }
 
@@ -967,44 +824,30 @@ class SellerController extends Controller
 
     public function complaintDetail($id)
     {
-        $sellerId = $this->currentSeller()->id;
-
-        $return = $this->findSellerReturn($id)
-            ->load([
-                'order.customer.user',
-                'order.orderItems' => fn ($q) => $q->whereHas('product', fn ($p) => $p->where('seller_id', $sellerId)),
-                'order.orderItems.product.images',
-            ]);
+        $seller = Seller::where('user_id', Auth::id())->first();
+        $return = \App\Models\ProductReturn::with(['order.customer.user', 'order.orderItems.product.images'])
+            ->findOrFail($id);
 
         return view('seller.complaint.detail', compact('return'));
     }
 
     public function approveReturn($id)
     {
-        $return = $this->findSellerReturn($id)->load('order.orderItems.product');
-        $sellerId = $this->currentSeller()->id;
+        $return = \App\Models\ProductReturn::with('order.orderItems')->findOrFail($id);
         
-        DB::transaction(function () use ($return, $sellerId) {
+        DB::transaction(function () use ($return) {
             $return->update(['status' => 'approved']);
             
             $originalOrder = $return->order;
             $originalOrder->update(['status' => 'return approved']);
 
             if ($return->return_type === 'exchange') {
-                // Hanya item milik seller ini (pesanan lama bisa berisi beberapa toko).
-                $sellerItems = $originalOrder->orderItems
-                    ->filter(fn ($item) => (int) ($item->product->seller_id ?? 0) === (int) $sellerId);
-                $isMultiSeller = $sellerItems->count() !== $originalOrder->orderItems->count();
-                $newTotal = $isMultiSeller
-                    ? $sellerItems->sum(fn ($item) => (float) $item->price * (int) $item->quantity)
-                    : $originalOrder->total_price;
-
                 // Create new order
                 $newOrder = Order::create([
                     'customer_id' => $originalOrder->customer_id,
-                    'total_price' => $newTotal,
-                    'voucher_id' => $isMultiSeller ? null : $originalOrder->voucher_id,
-                    'discount_amount' => $isMultiSeller ? 0 : $originalOrder->discount_amount,
+                    'total_price' => $originalOrder->total_price,
+                    'voucher_id' => $originalOrder->voucher_id,
+                    'discount_amount' => $originalOrder->discount_amount,
                     'shipping_courier' => $originalOrder->shipping_courier,
                     'shipping_recipient' => $originalOrder->shipping_recipient,
                     'shipping_phone' => $originalOrder->shipping_phone,
@@ -1018,7 +861,7 @@ class SellerController extends Controller
                     'return_code' => 'RET-' . $originalOrder->id,
                 ]);
 
-                foreach ($sellerItems as $item) {
+                foreach ($originalOrder->orderItems as $item) {
                     OrderItem::create([
                         'order_id' => $newOrder->id,
                         'product_id' => $item->product_id,
@@ -1037,7 +880,7 @@ class SellerController extends Controller
 
     public function rejectReturn($id)
     {
-        $return = $this->findSellerReturn($id);
+        $return = \App\Models\ProductReturn::findOrFail($id);
         $return->update(['status' => 'rejected']);
 
         return redirect()->route('seller.complaint.index')->with('success', 'Return request has been rejected.');
@@ -1341,10 +1184,6 @@ class SellerController extends Controller
         $voucher->delete();
         return redirect()->route('seller.vouchers.index')->with('success', 'Voucher berhasil dihapus.');
     }
-
-    /**
-     * Pesan validasi foto produk (dipakai saat tambah & ubah produk).
-     */
     private function productImageMessages(): array
     {
         return [
@@ -1369,4 +1208,21 @@ class SellerController extends Controller
 
         return str_replace('storage/', '', ltrim($path, '/'));
     }
+    private function notifyCustomerOrderUpdate(Order $order, string $statusLabel, string $note): void
+    {
+        $receiverUserId = optional($order->customer)->user_id;
+        if (!$receiverUserId) {
+            return;
+        }
+
+        \App\Models\Chat::create([
+            'sender_id' => Auth::id(),
+            'receiver_id' => $receiverUserId,
+            'product_id' => optional($order->orderItems->first())->product_id,
+            'message' => "[Update Pesanan] Pesanan #{$order->id} — {$statusLabel} | {$note}",
+            'is_read' => false,
+        ]);
+    }
+
+    // READ: Detail Pesanan (show.blade.php)
 }
