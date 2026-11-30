@@ -7,10 +7,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Mendeteksi berkas APK Android yang tersedia di disk "public".
+ * Mendeteksi berkas APK Android yang tersedia.
  *
- * Cukup unggah berkas ke storage/app/public/mobile/decor-v1.0.0.apk maka
- * halaman unduhan dan endpoint versi otomatis memakai rilis terbaru.
+ * Berkas dibaca dari public/app/ (ikut ter-deploy lewat git) dan, bila ada,
+ * storage/app/public/mobile/ (unggahan manual ke server). Rilis dipilih
+ * berdasarkan nomor versi tertinggi, bukan tanggal berkas, supaya APK lama
+ * yang baru diunggah ulang tidak menutupi versi yang lebih baru.
  */
 class AppRelease
 {
@@ -18,6 +20,11 @@ class AppRelease
      * Folder relatif di disk "public" tempat berkas APK disimpan.
      */
     public const DIRECTORY = 'mobile';
+
+    /**
+     * Folder publik yang ikut masuk repositori, dibaca langsung dari disk lokal.
+     */
+    public const PUBLIC_DIRECTORY = 'app';
 
     /**
      * Rilis terbaru, atau null bila belum ada berkas APK.
@@ -42,6 +49,25 @@ class AppRelease
      */
     public static function all(): array
     {
+        $releases = array_merge(self::fromStorage(), self::fromPublic());
+
+        return collect($releases)
+            ->sort(function (array $a, array $b) {
+                $byVersion = version_compare($b['version'], $a['version']);
+
+                return $byVersion !== 0
+                    ? $byVersion
+                    : $b['released_at']->getTimestamp() <=> $a['released_at']->getTimestamp();
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function fromStorage(): array
+    {
         $disk = Storage::disk('public');
 
         if (! $disk->exists(self::DIRECTORY)) {
@@ -49,43 +75,70 @@ class AppRelease
         }
 
         return collect($disk->files(self::DIRECTORY))
-            ->filter(fn (string $path) => strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'apk')
-            ->sortByDesc(fn (string $path) => $disk->lastModified($path))
-            ->values()
-            ->map(fn (string $path) => self::describe($path))
+            ->filter(fn (string $path) => self::isApk($path))
+            ->map(fn (string $path) => self::describe(
+                basename($path),
+                (int) $disk->size($path),
+                (int) $disk->lastModified($path),
+                $disk->path($path),
+                storage_url(self::DIRECTORY . '/' . rawurlencode(basename($path)))
+            ))
             ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function fromPublic(): array
+    {
+        $folder = public_path(self::PUBLIC_DIRECTORY);
+
+        if (! is_dir($folder)) {
+            return [];
+        }
+
+        return collect(glob($folder . DIRECTORY_SEPARATOR . '*.apk') ?: [])
+            ->map(fn (string $path) => self::describe(
+                basename($path),
+                (int) filesize($path),
+                (int) filemtime($path),
+                $path,
+                asset(self::PUBLIC_DIRECTORY . '/' . rawurlencode(basename($path)))
+            ))
+            ->all();
+    }
+
+    private static function isApk(string $path): bool
+    {
+        return strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'apk';
     }
 
     /**
      * @return array<string, mixed>
      */
-    private static function describe(string $path): array
+    private static function describe(string $filename, int $size, int $modified, string $absolutePath, string $url): array
     {
-        $disk = Storage::disk('public');
-        $filename = basename($path);
-        $size = (int) $disk->size($path);
-        $modified = (int) $disk->lastModified($path);
-
         return [
             'version' => self::versionFromFilename($filename, $modified),
             'filename' => $filename,
-            'url' => storage_url(self::DIRECTORY . '/' . rawurlencode($filename)),
+            'url' => $url,
             'size_bytes' => $size,
             'size_human' => self::humanSize($size),
             'released_at' => Carbon::createFromTimestamp($modified),
-            'sha256' => self::checksum($disk->path($path), $filename, $size, $modified),
+            'sha256' => self::checksum($absolutePath, $filename, $size, $modified),
         ];
     }
 
     /**
-     * Ambil versi dari nama berkas, mis. "decor-v1.0.0.apk" => "1.0.0".
+     * Ambil versi dari nama berkas, mis. "decor-v1.0.1.apk" => "1.0.1".
+     * Suffix build diabaikan supaya "v1.0.1" dan "v1.0.1-build2" setara.
      * Bila tidak ada pola versi, pakai tanggal berkas sebagai label.
      */
     private static function versionFromFilename(string $filename, int $modified): string
     {
         $name = pathinfo($filename, PATHINFO_FILENAME);
 
-        if (preg_match('/v?(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.]+)?)/i', $name, $matches)) {
+        if (preg_match('/v?(\d+\.\d+\.\d+)(?:[-+][A-Za-z0-9.]+)?/i', $name, $matches)) {
             return $matches[1];
         }
 
@@ -102,7 +155,7 @@ class AppRelease
             return null;
         }
 
-        $key = 'app-release:sha256:' . md5($filename . '|' . $size . '|' . $modified);
+        $key = 'app-release:sha256:' . md5($absolutePath . '|' . $size . '|' . $modified);
 
         return Cache::remember($key, now()->addDays(7), function () use ($absolutePath) {
             $hash = @hash_file('sha256', $absolutePath);

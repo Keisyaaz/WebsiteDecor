@@ -7,9 +7,11 @@ return [
     | Aplikasi Android
     |--------------------------------------------------------------------------
     |
-    | Berkas APK dideteksi otomatis dari storage/app/public/mobile/.
-    | Cukup unggah "decor-v1.0.0.apk" maka halaman unduhan langsung memakainya.
-    | Nilai di bawah hanya untuk menimpa (override) metadata opsional.
+    | Berkas APK dideteksi otomatis dari dua tempat:
+    | - public/app/            : ikut repositori, jadi ikut ter-deploy setiap rilis.
+    | - storage/app/public/mobile/ : unggahan manual langsung ke server.
+    | Rilis dengan nomor versi tertinggi di nama berkas yang dipakai halaman
+    | unduhan. Nilai di bawah hanya untuk menimpa (override) metadata opsional.
     |
     */
 
