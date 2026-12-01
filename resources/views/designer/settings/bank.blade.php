@@ -108,9 +108,9 @@
                     </section>
                 </div>
             </main>
-
-            @include('customer.partials.footer', ['footerClass' => 'mt-auto'])
         </form>
+
+        @include('partials.footer')
     </div>
 
     <script>

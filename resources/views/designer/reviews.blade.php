@@ -312,7 +312,7 @@
 
         </main>
 
-        @include('customer.partials.footer', ['footerClass' => 'mt-auto'])
+        @include('partials.footer')
     </div>
 
     <script>

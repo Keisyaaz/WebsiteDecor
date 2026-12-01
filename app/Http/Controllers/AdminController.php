@@ -144,24 +144,63 @@ class AdminController extends Controller
     public function sellerMonitor(Request $request)
     {
         $sellers = Seller::with(['user'])->get()->map(function($seller) {
-            // Get orders for this seller's products
-            $orders = \App\Models\Order::whereHas('orderItems.product', function($q) use ($seller) {
+            // Order selesai dipakai untuk metrik penjualan, bukan untuk status.
+            $completedOrders = \App\Models\Order::whereHas('orderItems.product', function($q) use ($seller) {
                 $q->where('seller_id', $seller->id);
             })->where('status', 'completed');
 
-            $totalSales = $orders->sum('total_price');
-            $transactionCount = $orders->count();
-            $lastOrder = $orders->latest()->first();
+            $totalSales = $completedOrders->sum('total_price');
+            $transactionCount = $completedOrders->count();
+            $lastOrder = $completedOrders->latest()->first();
             $lastTransactionDate = $lastOrder ? $lastOrder->created_at : null;
-            
-            // Status logic: Warning if no transactions in 30 days
-            $status = 'Active';
-            if (!$lastTransactionDate || $lastTransactionDate->diffInDays(now()) > 30) {
-                $status = 'Warning';
+
+            // Kelengkapan etalase. Kolom tunggal "status" pada products menyimpan
+            // status moderasi (approved/rejected), bukan status tampil.
+            $products = \App\Models\Product::where('seller_id', $seller->id)->get(['id', 'status', 'stock']);
+            $totalProducts = $products->count();
+            $approvedProducts = $products->where('status', 'approved')->count();
+            $rejectedProducts = $products->where('status', 'rejected')->count();
+            $inStockProducts = $products->where('status', 'approved')->where('stock', '>', 0)->count();
+            $outOfStockProducts = $products->where('status', 'approved')->where('stock', '<=', 0)->count();
+
+            // Aktivitas toko = kapan produk terakhir ditambahkan/diperbarui.
+            $lastProductUpdate = $products->isNotEmpty()
+                ? \App\Models\Product::where('seller_id', $seller->id)->latest('updated_at')->value('updated_at')
+                : null;
+
+            $issues = [];
+            if ($totalProducts === 0) {
+                $issues[] = 'Belum ada produk';
+            } elseif ($inStockProducts === 0) {
+                $issues[] = 'Semua produk habis';
             }
-            
-            // If seller is actually banned (not in DB yet, but let's assume is_active check)
-            // if (!$seller->user->is_active) $status = 'Banned';
+            if ($outOfStockProducts > 0 && $inStockProducts > 0) {
+                $issues[] = $outOfStockProducts . ' produk habis';
+            }
+            if ($rejectedProducts > 0) {
+                $issues[] = $rejectedProducts . ' produk ditolak';
+            }
+
+            // Status diturunkan dari akun + kelengkapan etalase, bukan dari umur pesanan.
+            if ($seller->status === 'rejected') {
+                $status = 'Banned';
+                $health = 'Akun ditolak';
+            } elseif ($seller->status !== 'approved') {
+                $status = 'Warning';
+                $health = 'Menunggu verifikasi';
+            } elseif ($totalProducts === 0) {
+                $status = 'Warning';
+                $health = 'Etalase kosong';
+            } elseif ($inStockProducts === 0) {
+                $status = 'Warning';
+                $health = 'Stok habis';
+            } elseif ($rejectedProducts > 0) {
+                $status = 'Warning';
+                $health = 'Ada produk ditolak';
+            } else {
+                $status = 'Active';
+                $health = 'Etalase siap jual';
+            }
 
             return (object)[
                 'id' => 'SEL-' . str_pad($seller->id, 3, '0', STR_PAD_LEFT),
@@ -173,9 +212,17 @@ class AdminController extends Controller
                 'transactions' => $transactionCount,
                 'rating' => $seller->rating ?? 0.0,
                 'status' => $status,
+                'health' => $health,
+                'issues' => $issues,
                 'b2b_status' => $seller->b2b_status ?? 'not_registered',
                 'b2b_enabled' => (bool)$seller->b2b_enabled,
-                'last_active' => $lastTransactionDate ? $lastTransactionDate->diffForHumans() : 'No transactions',
+                'last_active' => $lastTransactionDate ? $lastTransactionDate->diffForHumans() : null,
+                'last_update' => $lastProductUpdate ? \Illuminate\Support\Carbon::parse($lastProductUpdate)->diffForHumans() : null,
+                'last_update_at' => $lastProductUpdate ? \Illuminate\Support\Carbon::parse($lastProductUpdate) : null,
+                'total_products' => $totalProducts,
+                'in_stock' => $inStockProducts,
+                'out_of_stock' => $outOfStockProducts,
+                'rejected_products' => $rejectedProducts,
                 'joined' => $seller->created_at->format('M Y'),
                 'admin_fee' => $totalSales * 0.05,
             ];

@@ -43,7 +43,7 @@
         <form action="{{ route('designer.settings.update') }}" method="POST" enctype="multipart/form-data" class="flex-1 flex flex-col min-w-0 overflow-hidden">
             @csrf
             <!-- HEADER -->
-            <header class="h-16 bg-primary flex items-center justify-between px-8 sticky top-0 z-40 shadow-sm text-white">
+            <header class="h-16 bg-primary flex items-center justify-between px-8 sticky top-0 z-40 shadow-sm text-white shrink-0">
                 <div class="flex items-center">
                     <i onclick="toggleSidebar()" class="fa-solid fa-bars-staggered text-xl mr-4 cursor-pointer hover:scale-110 transition-transform"></i>
                     <h2 class="font-black text-[10px] uppercase tracking-[0.3em] leading-none">General Settings</h2>
@@ -188,9 +188,9 @@
                     </div>
                 </div>
             </main>
-
-            @include('customer.partials.footer', ['footerClass' => 'mt-auto'])
         </form>
+
+        @include('partials.footer')
     </div>
 
     <!-- MODALS (Placeholder/Optional logic) -->

@@ -1,4 +1,4 @@
-<footer class="bg-primary text-white py-5 px-6 mt-auto">
+<footer class="bg-primary text-white py-5 px-6 mt-auto shrink-0">
     <div class="max-w-6xl mx-auto">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-white/20 pb-4 gap-4">
             <div class="space-y-1.5">
