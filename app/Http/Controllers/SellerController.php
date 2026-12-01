@@ -751,21 +751,81 @@ class SellerController extends Controller
     // CETAK: Invoice (invoice.blade.php)
     public function printInvoice($id)
     {
-        $order = Order::with(['customer.user', 'orderItems.product.seller'])->findOrFail($id);
-        return view('seller.orders.invoice', compact('order'));
+        return $this->invoiceResponse($id);
     }
 
     public function downloadPdfInvoice($id)
     {
-        $order = Order::with(['customer.user', 'orderItems.product'])->findOrFail($id);
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order'));
+        [$order, $isMultiSellerOrder] = $this->buildSellerInvoice($id);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.invoice-pdf', compact('order', 'isMultiSellerOrder'));
         return $pdf->download('invoice-' . $order->id . '.pdf');
+    }
+
+    /**
+     * Siapkan data invoice dari sudut pandang toko yang sedang login.
+     *
+     * Satu order bisa berisi produk dari beberapa toko, jadi invoice seller
+     * hanya memuat item miliknya sendiri. Tanpa ini, seller bisa melihat
+     * harga dan pesanan toko lain dalam order yang sama.
+     *
+     * @return array{0: Order, 1: bool}
+     */
+    private function buildSellerInvoice($id): array
+    {
+        $order = Order::with(['customer.user', 'orderItems.product.seller'])->findOrFail($id);
+
+        $user = Auth::user();
+        $seller = $user ? Seller::where('user_id', $user->id)->first() : null;
+
+        $ownItems = collect();
+        if ($seller) {
+            $ownItems = $order->orderItems
+                ->filter(fn($item) => optional($item->product)->seller_id === $seller->id)
+                ->values();
+        }
+
+        // Seller hanya melihat produknya sendiri; pembeli/admin melihat semua.
+        if ($seller && $ownItems->isNotEmpty()) {
+            $order->setRelation('orderItems', $ownItems);
+        }
+
+        $allSellerIds = OrderItem::where('order_id', $order->id)
+            ->join('products', 'products.id', '=', 'order_items.product_id')
+            ->pluck('products.seller_id')
+            ->filter()
+            ->unique();
+
+        $isMultiSellerOrder = $allSellerIds->count() > 1;
+
+        return [$order, $isMultiSellerOrder];
+    }
+
+    private function invoiceResponse($id)
+    {
+        [$order, $isMultiSellerOrder] = $this->buildSellerInvoice($id);
+
+        return view('seller.orders.invoice', compact('order', 'isMultiSellerOrder'));
     }
 
     // CETAK: Label Pengiriman (label.blade.php)
     public function printLabel($id)
     {
-        $order = Order::with(['customer.user'])->findOrFail($id);
+        $order = Order::with(['customer.user', 'orderItems.product.seller'])->findOrFail($id);
+
+        // Label dicetak per toko: tampilkan hanya produk milik seller yang login.
+        $user = Auth::user();
+        $seller = $user ? Seller::where('user_id', $user->id)->first() : null;
+
+        if ($seller) {
+            $ownItems = $order->orderItems
+                ->filter(fn($item) => optional($item->product)->seller_id === $seller->id)
+                ->values();
+
+            if ($ownItems->isNotEmpty()) {
+                $order->setRelation('orderItems', $ownItems);
+            }
+        }
+
         return view('seller.orders.label', compact('order'));
     }
 
