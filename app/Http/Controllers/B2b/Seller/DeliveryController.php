@@ -78,7 +78,26 @@ class DeliveryController extends Controller
             'vehicle_plate' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $delivery->update($validated);
+        $stageOrder = [
+            'PREPARING' => 1,
+            'IN_TRANSIT' => 2,
+            'DELIVERED' => 3,
+        ];
+        $currentIdx = $stageOrder[$delivery->status] ?? 1;
+        $nextIdx = $stageOrder[$validated['status']] ?? 1;
+
+        if ($nextIdx < $currentIdx) {
+            return back()->withErrors(['status' => 'Status pengiriman tidak dapat dimundurkan ke tahap sebelumnya.']);
+        }
+        if ($nextIdx > $currentIdx + 1) {
+            return back()->withErrors(['status' => 'Status pengiriman wajib diperbarui secara berurutan.']);
+        }
+
+        $delivery->update([
+            'status' => $validated['status'],
+            'driver_name' => $request->has('driver_name') ? $validated['driver_name'] : $delivery->driver_name,
+            'vehicle_plate' => $request->has('vehicle_plate') ? $validated['vehicle_plate'] : $delivery->vehicle_plate,
+        ]);
 
         if ($validated['status'] === B2bDelivery::STATUS_DELIVERED) {
             $delivery->order->update(['status' => B2bOrder::STATUS_DELIVERED]);

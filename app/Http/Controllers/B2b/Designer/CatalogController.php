@@ -105,12 +105,21 @@ class CatalogController extends Controller
     {
         $designer = $this->getDesigner();
 
-        $query = B2bRfq::with(['seller', 'latestQuotation', 'order'])
+        $query = B2bRfq::with(['seller', 'latestQuotation', 'order.milestones', 'order.bast'])
             ->where('designer_id', $designer->id)
             ->latest();
 
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            $status = $request->status;
+            if ($status === 'COMPLETED') {
+                $query->where('status', B2bRfq::STATUS_IN_ORDER)
+                    ->whereHas('order', fn ($oq) => $oq->where('status', \App\Models\B2bOrder::STATUS_COMPLETED));
+            } elseif ($status === B2bRfq::STATUS_IN_ORDER) {
+                $query->where('status', B2bRfq::STATUS_IN_ORDER)
+                    ->whereDoesntHave('order', fn ($oq) => $oq->where('status', \App\Models\B2bOrder::STATUS_COMPLETED));
+            } else {
+                $query->where('status', $status);
+            }
         }
 
         if ($request->filled('search')) {
@@ -124,11 +133,21 @@ class CatalogController extends Controller
 
         $rfqs = $query->paginate(15)->withQueryString();
 
+        $baseCount = fn () => B2bRfq::where('designer_id', $designer->id);
+
         $stats = [
-            'total' => B2bRfq::where('designer_id', $designer->id)->count(),
-            'pending' => B2bRfq::where('designer_id', $designer->id)->where('status', B2bRfq::STATUS_PENDING)->count(),
-            'quoted' => B2bRfq::where('designer_id', $designer->id)->where('status', B2bRfq::STATUS_QUOTED)->count(),
-            'in_order' => B2bRfq::where('designer_id', $designer->id)->where('status', B2bRfq::STATUS_IN_ORDER)->count(),
+            'total' => $baseCount()->count(),
+            'pending' => $baseCount()->where('status', B2bRfq::STATUS_PENDING)->count(),
+            'quoted' => $baseCount()->where('status', B2bRfq::STATUS_QUOTED)->count(),
+            'in_order' => $baseCount()
+                ->where('status', B2bRfq::STATUS_IN_ORDER)
+                ->whereDoesntHave('order', fn ($oq) => $oq->where('status', \App\Models\B2bOrder::STATUS_COMPLETED))
+                ->count(),
+            'completed' => $baseCount()
+                ->where('status', B2bRfq::STATUS_IN_ORDER)
+                ->whereHas('order', fn ($oq) => $oq->where('status', \App\Models\B2bOrder::STATUS_COMPLETED))
+                ->count(),
+            'rejected' => $baseCount()->where('status', B2bRfq::STATUS_REJECTED)->count(),
         ];
 
         return view('designer.b2b.riwayat_pesanan', compact('rfqs', 'stats'));
