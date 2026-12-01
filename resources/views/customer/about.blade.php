@@ -31,10 +31,10 @@
     @include('customer.partials.navbar')
 
     <main>
-        <section class="py-24 px-6 content-container">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
-                <div>
-                    <h1 class="text-7xl md:text-8xl font-bold editorial-text mb-8">
+        <section class="py-24 px-6 content-container overflow-hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-16 xl:gap-24 items-center">
+                <div class="min-w-0">
+                    <h1 class="text-6xl md:text-7xl xl:text-8xl font-bold editorial-text mb-8">
                         Elevating <br> <span class="text-primary italic">Atmosphere.</span>
                     </h1>
                     <p class="text-lg text-gray-500 leading-relaxed max-w-md">
@@ -42,10 +42,10 @@
                     </p>
                 </div>
                 <div class="relative">
-                    <img src="https://images.unsplash.com/photo-1616486341353-c5833ad8f01f?w=800" class="rounded-[3rem] shadow-2xl">
-                    <div class="absolute -bottom-10 -left-10 bg-primary text-white p-10 rounded-3xl hidden md:block max-w-[240px]">
+                    <img src="https://images.unsplash.com/photo-1616486341353-c5833ad8f01f?w=800" class="w-full rounded-[3rem] shadow-2xl" alt="Interior DECOR">
+                    <div class="absolute -bottom-10 -left-10 bg-primary text-white p-8 xl:p-10 rounded-3xl hidden md:block max-w-[240px] shadow-xl">
                         <p class="text-3xl font-bold italic">2026</p>
-                        <p class="text-[10px] uppercase tracking-widest mt-2">The New Era of Curatorial Living</p>
+                        <p class="text-[10px] uppercase tracking-widest mt-2 leading-relaxed">The New Era of Curatorial Living</p>
                     </div>
                 </div>
             </div>
