@@ -42,7 +42,7 @@
                     </p>
                 </div>
                 <div class="relative">
-                    <img src="https://images.unsplash.com/photo-1616486341353-c5833ad8f01f?w=800" class="w-full rounded-[3rem] shadow-2xl" alt="Interior DECOR">
+                    <img src="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=80" class="w-full rounded-[3rem] shadow-2xl" alt="Interior DECOR">
                     <div class="absolute -bottom-10 -left-10 bg-primary text-white p-8 xl:p-10 rounded-3xl hidden md:block max-w-[240px] shadow-xl">
                         <p class="text-3xl font-bold italic">2026</p>
                         <p class="text-[10px] uppercase tracking-widest mt-2 leading-relaxed">The New Era of Curatorial Living</p>

@@ -157,7 +157,7 @@
 
             <div class="group cursor-pointer">
                 <div class="relative overflow-hidden rounded-xl bg-gray-100 aspect-[4/5] mb-4">
-                    <img src="https://images.unsplash.com/photo-1513506003901-1e6a229e9d15?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Pendant Light" class="object-cover w-full h-full group-hover:scale-105 transition duration-500">
+                    <img src="https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Pendant Light" class="object-cover w-full h-full group-hover:scale-105 transition duration-500">
                 </div>
                 <div class="flex justify-between items-start">
                     <div>
@@ -210,7 +210,7 @@
     <section class="py-24 px-8 md:px-16 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-16">
         <div class="flex-1 relative">
             <div class="absolute -bottom-6 -right-6 w-full h-full bg-secondary rounded-xl -z-10"></div>
-            <img src="https://images.unsplash.com/photo-1622359416550-93bc71d531a7?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Craftsman working" class="rounded-xl shadow-xl w-full object-cover h-[450px]">
+            <img src="https://images.unsplash.com/photo-1503387762-592deb58ef4e?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Craftsman working" class="rounded-xl shadow-xl w-full object-cover h-[450px]">
         </div>
 
         <div class="flex-1">

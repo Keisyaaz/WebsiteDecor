@@ -165,7 +165,7 @@
                             </div>
                         </div>
                         <div class="aspect-square bg-gray-100 rounded-2xl overflow-hidden group relative">
-                            <img src="https://images.unsplash.com/photo-1615873968403-89e068629275?auto=format&fit=crop&w=300&q=80" class="w-full h-full object-cover group-hover:scale-110 transition duration-500">
+                            <img src="https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?auto=format&fit=crop&w=300&q=80" class="w-full h-full object-cover group-hover:scale-110 transition duration-500">
                             <div class="absolute inset-0 bg-black/20 flex items-end p-4">
                                 <span class="text-white text-[10px] font-bold uppercase">Art Deco</span>
                             </div>
